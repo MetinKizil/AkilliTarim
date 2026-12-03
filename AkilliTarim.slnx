@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="AkilliTarim.Core/AkilliTarim.Core.csproj" />
+  <Project Path="AkilliTarim.Data/AkilliTarim.Data.csproj" />
+  <Project Path="AkilliTarim.Tests/AkilliTarim.Tests.csproj" />
+  <Project Path="AkilliTarim.UI/AkilliTarim.UI.csproj" />
+</Solution>
