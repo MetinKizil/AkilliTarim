@@ -5,11 +5,17 @@ simüle sensör verileri (nem, N, P, K, demir, çinko, pH) izlenir, uyarı ve ve
 sulama/takviye uygulanır.
 
 ## Durum
-Geliştirme aşamasında: veri modeli, SQLite veritabanı, simülasyon ve uyarı kuralları hazır.
-Sırada DevExpress arayüzü ve yapay zeka analizi var.
+Geliştirme aşamasında: veri modeli, SQLite veritabanı, simülasyon, uyarı kuralları, CRUD işlemleri ve yapay zeka analiz servisi hazır.
+Sırada DevExpress arayüzü var.
+
+## Yapay zeka analizi
+Anlık uyarılar eşik kurallarıyla üretilir. Toplu analiz için Google Gemini API kullanılır.
+Anahtar kodda veya repoda tutulmaz, `GEMINI_API_KEY` ortam değişkeninden okunur
+(model `GEMINI_MODEL` ile değiştirilebilir). Anahtar yoksa ya da bağlantı kurulamazsa
+kural tabanlı analiz gösterilir.
 
 ## Teknolojiler
-C#, .NET 10, Windows Forms, Entity Framework Core, SQLite, xUnit (DevExpress ve Gemini API eklenecek)
+C#, .NET 10, Windows Forms, Entity Framework Core, SQLite, xUnit Google Gemini API (DevExpress eklenecek)
 
 ## Katmanlar
 | Proje | Görev |

@@ -21,4 +21,5 @@ public class Parsel
 
     public List<SensorOlcum> Olcumler { get; set; } = [];
     public List<Mudahale> Mudahaleler { get; set; } = [];
+    public List<Gozlem> Gozlemler { get; set; } = [];
 }

@@ -12,4 +12,13 @@ public interface ITarlaDeposu
     List<Mudahale> Mudahaleler(int parselId);
     void OlcumleriEkle(IEnumerable<SensorOlcum> olcumler);
     void MudahaleKaydet(Mudahale mudahale, SensorOlcum sonrakiOlcum);
+    void MudahaleSil(int mudahaleId);
+
+    void ParselGuncelle(Parsel parsel);
+    void AralikGuncelle(ParametreAraligi aralik);
+
+    List<Gozlem> Gozlemler(int? parselId = null);
+    void GozlemEkle(Gozlem gozlem);
+    void GozlemGuncelle(Gozlem gozlem);
+    void GozlemSil(int gozlemId);
 }

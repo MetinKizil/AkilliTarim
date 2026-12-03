@@ -59,4 +59,57 @@ public class EfTarlaDeposu(DbContextOptions<TarimDbContext> options) : ITarlaDep
         db.Olcumler.Add(sonrakiOlcum);
         db.SaveChanges(); // ikisi tek işlemde kaydedilir
     }
+
+    public void MudahaleSil(int mudahaleId)
+    {
+        using var db = Ac();
+        db.Mudahaleler.Where(m => m.Id == mudahaleId).ExecuteDelete();
+    }
+
+    public void ParselGuncelle(Parsel parsel)
+    {
+        using var db = Ac();
+        var kayit = db.Parseller.Find(parsel.Id) ?? throw new InvalidOperationException("Parsel bulunamadı.");
+        kayit.AgacSayisi = parsel.AgacSayisi;
+        kayit.Not = parsel.Not;
+        db.SaveChanges();
+    }
+
+    public void AralikGuncelle(ParametreAraligi aralik)
+    {
+        using var db = Ac();
+        var kayit = db.Araliklar.Find(aralik.Id) ?? throw new InvalidOperationException("Aralık bulunamadı.");
+        kayit.SinirlariAyarla(aralik.Min, aralik.Max);
+        db.SaveChanges();
+    }
+
+    public List<Gozlem> Gozlemler(int? parselId = null)
+    {
+        using var db = Ac();
+        return db.Gozlemler.AsNoTracking()
+            .Where(g => parselId == null || g.ParselId == parselId)
+            .OrderByDescending(g => g.Tarih).ToList();
+    }
+
+    public void GozlemEkle(Gozlem gozlem)
+    {
+        using var db = Ac();
+        db.Gozlemler.Add(gozlem);
+        db.SaveChanges();
+    }
+
+    public void GozlemGuncelle(Gozlem gozlem)
+    {
+        using var db = Ac();
+        var kayit = db.Gozlemler.Find(gozlem.Id) ?? throw new InvalidOperationException("Gözlem bulunamadı.");
+        kayit.Tarih = gozlem.Tarih;
+        kayit.Aciklama = gozlem.Aciklama;
+        db.SaveChanges();
+    }
+
+    public void GozlemSil(int gozlemId)
+    {
+        using var db = Ac();
+        db.Gozlemler.Where(g => g.Id == gozlemId).ExecuteDelete();
+    }
 }

@@ -9,6 +9,7 @@ public class TarimDbContext(DbContextOptions<TarimDbContext> options) : DbContex
     public DbSet<SensorOlcum> Olcumler => Set<SensorOlcum>();
     public DbSet<Mudahale> Mudahaleler => Set<Mudahale>();
     public DbSet<ParametreAraligi> Araliklar => Set<ParametreAraligi>();
+    public DbSet<Gozlem> Gozlemler => Set<Gozlem>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
