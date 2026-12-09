@@ -1,3 +1,4 @@
+using System.IO;
 using AkilliTarim.Core.Servisler;
 using AkilliTarim.Data;
 
