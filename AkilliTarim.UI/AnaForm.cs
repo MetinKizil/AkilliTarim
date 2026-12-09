@@ -1,5 +1,6 @@
 using AkilliTarim.Core.Modeller;
 using AkilliTarim.Core.Servisler;
+using AkilliTarim.UI.Formlar;
 using AkilliTarim.UI.Kontroller;
 using DevExpress.Utils;
 using DevExpress.Utils.Layout;
@@ -39,8 +40,13 @@ public class AnaForm : RibbonForm
     private readonly LabelControl _parselOzeti = new();
     private readonly GridControl _detayTablosu = new() { Dock = DockStyle.Fill };
     private readonly GridControl _bildirimTablosu = new() { Dock = DockStyle.Fill };
+    private readonly GridControl _gecmisTablosu = new() { Dock = DockStyle.Fill };
+    private readonly GridControl _gozlemTablosu = new() { Dock = DockStyle.Fill };
     private readonly GridView _detayGorunumu;
     private readonly GridView _bildirimGorunumu;
+    private readonly GridView _gecmisGorunumu;
+    private readonly GridView _gozlemGorunumu;
+    private readonly PanelControl _islemDugmeleri = new();
     private readonly AlertControl _balon = new();
     private readonly System.Windows.Forms.Timer _zamanlayici = new() { Interval = OlcumAraligiMs };
 
@@ -55,6 +61,8 @@ public class AnaForm : RibbonForm
         _gorunumler = [_harita2B, _harita3B];
         _detayGorunumu = TabloKur(_detayTablosu);
         _bildirimGorunumu = TabloKur(_bildirimTablosu);
+        _gecmisGorunumu = TabloKur(_gecmisTablosu);
+        _gozlemGorunumu = TabloKur(_gozlemTablosu);
 
         Text = "Akıllı Zeytin Tarlası";
         Size = new Size(1280, 820);
@@ -123,9 +131,15 @@ public class AnaForm : RibbonForm
         var gorunumGrubu = new RibbonPageGroup("Görünüm") { AllowTextClipping = false };
         gorunumGrubu.ItemLinks.Add(sifirla);
 
-        _serit.Items.AddRange([simdiOlc, _otomatikOlcum, sifirla, _durumYazisi]);
+        var araliklar = new BarButtonItem { Caption = "İdeal aralıklar", RibbonStyle = RibbonItemStyles.SmallWithText };
+        araliklar.ImageOptions.SvgImage = Simgeler.Disli;
+        araliklar.ItemClick += (_, _) => PencereAc(() => new AraliklarFormu(_servis));
+        var ayarGrubu = new RibbonPageGroup("Ayarlar") { AllowTextClipping = false };
+        ayarGrubu.ItemLinks.Add(araliklar);
+
+        _serit.Items.AddRange([simdiOlc, _otomatikOlcum, sifirla, araliklar, _durumYazisi]);
         var sayfa = new RibbonPage("Tarla");
-        sayfa.Groups.AddRange([sensorGrubu, havaGrubu, gorunumGrubu]);
+        sayfa.Groups.AddRange([sensorGrubu, havaGrubu, gorunumGrubu, ayarGrubu]);
         _serit.Pages.Add(sayfa);
         _durumCubugu.ItemLinks.Add(_durumYazisi);
 
@@ -174,8 +188,28 @@ public class AnaForm : RibbonForm
             etiket.Dock = DockStyle.Top;
             etiket.Padding = new Padding(12, ust, 12, alt);
         }
+        _islemDugmeleri.Dock = DockStyle.Top;
+        _islemDugmeleri.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;
+        _islemDugmeleri.Padding = new Padding(12, 0, 12, 8);
+        DugmeEkle(_islemDugmeleri, "Parseli düzenle", Simgeler.Kalem, 140, ParseliDuzenle);
+        DugmeEkle(_islemDugmeleri, "Takviye yap", Simgeler.Filiz, 125, () => MudahaleAc(OnerilenMineral()));
+        DugmeEkle(_islemDugmeleri, "Sula", Simgeler.Damla, 90, () => MudahaleAc(OlcumTuru.Nem));
+
+        var detaySekmeleri = new XtraTabControl { Dock = DockStyle.Fill };
+        detaySekmeleri.TabPages.AddRange([
+            Sekme("Ölçümler", _detayTablosu, null),
+            Sekme("İşlem geçmişi", _gecmisTablosu, alt => DugmeEkle(alt, "Seçili kaydı sil", Simgeler.Sil, 150, GecmisKaydiniSil)),
+            Sekme("Saha gözlemleri", _gozlemTablosu, alt =>
+            {
+                DugmeEkle(alt, "Sil", Simgeler.Sil, 80, GozlemiSil);
+                DugmeEkle(alt, "Düzenle", Simgeler.Kalem, 100, GozlemiDuzenle);
+                DugmeEkle(alt, "Yeni gözlem", Simgeler.Ekle, 125, GozlemEkle);
+            })
+        ]);
+
         var detayKutusu = new GroupControl { Text = "Parsel detayı", Dock = DockStyle.Fill };
-        detayKutusu.Controls.Add(_detayTablosu);
+        detayKutusu.Controls.Add(detaySekmeleri);
+        detayKutusu.Controls.Add(_islemDugmeleri);
         detayKutusu.Controls.Add(_parselOzeti);
         detayKutusu.Controls.Add(_parselBasligi);
 
@@ -197,8 +231,9 @@ public class AnaForm : RibbonForm
         Load += (_, _) =>
         {
             kartlar.Height = LogicalToDeviceUnits(100);
-            anaBolum.SplitterPosition = LogicalToDeviceUnits(600);
-            sagSutun.SplitterPosition = LogicalToDeviceUnits(205); // bildirim yüksekliği
+            anaBolum.SplitterPosition = LogicalToDeviceUnits(620);
+            sagSutun.SplitterPosition = LogicalToDeviceUnits(175); // bildirim yüksekliği
+            _islemDugmeleri.Height = LogicalToDeviceUnits(40);
         };
     }
 
@@ -212,6 +247,15 @@ public class AnaForm : RibbonForm
         {
             if (_bildirimGorunumu.GetRow(e.RowHandle) is BildirimSatiri satir) ParselSec(satir.ParselId);
         };
+        _bildirimGorunumu.DoubleClick += (_, _) =>
+        {
+            if (_bildirimGorunumu.GetFocusedRow() is BildirimSatiri satir) MudahaleAc(satir.Tur);
+        };
+        _detayGorunumu.DoubleClick += (_, _) =>
+        {
+            if (_detayGorunumu.GetFocusedRow() is DetaySatiri satir) MudahaleAc(satir.Tur);
+        };
+        _gozlemGorunumu.DoubleClick += (_, _) => GozlemiDuzenle();
         _bildirimGorunumu.CustomDrawCell += (_, e) =>
         {
             if (e.Column.FieldName != nameof(BildirimSatiri.Seviye)
@@ -258,7 +302,7 @@ public class AnaForm : RibbonForm
             .SelectMany(d => d.Uyarilar.Select(u => (Durum: d, Uyari: u)))
             .OrderByDescending(x => x.Uyari.Seviye).ThenBy(x => x.Durum.Parsel.Numara)
             .Select(x => new BildirimSatiri(Gosterim.Seviye(x.Uyari.Seviye), x.Durum.Parsel.Numara, x.Uyari.Mesaj,
-                x.Durum.Parsel.Id, x.Uyari.Seviye))
+                x.Durum.Parsel.Id, x.Uyari.Seviye, x.Uyari.Tur))
             .ToList();
 
         var kritikler = _durumlar.SelectMany(d => d.Uyarilar).Where(u => u.Seviye == UyariSeviyesi.Kritik).ToList();
@@ -300,9 +344,12 @@ public class AnaForm : RibbonForm
         {
             _parselBasligi.Text = "Parsel seçilmedi";
             _parselOzeti.Text = "Ayrıntıları görmek için haritada bir parsele tıklayın.";
-            _detayTablosu.DataSource = null;
+            _detayTablosu.DataSource = _gecmisTablosu.DataSource = _gozlemTablosu.DataSource = null;
+            _islemDugmeleri.Enabled = false;
             return;
         }
+        _islemDugmeleri.Enabled = true;
+        ListeleriGoster(durum.Parsel.Id);
 
         var olcum = durum.Olcum;
         _parselBasligi.Text = $"<size=+7><b>Parsel {durum.Parsel.Numara}</b></size>      " +
@@ -318,7 +365,7 @@ public class AnaForm : RibbonForm
             string durumYazisi = uyari == null ? "İdeal"
                 : $"{(deger < a.Min ? "Düşük" : "Yüksek")} ({Gosterim.Seviye(uyari.Seviye).ToLower()})";
             return new DetaySatiri(Gosterim.Baslik(a.Tur), $"{deger:0.##} {a.Birim}".Trim(),
-                $"{a.Min:0.##} - {a.Max:0.##} {a.Birim}".Trim(), (deger - a.Min) / a.Genislik, durumYazisi, uyari?.Seviye);
+                $"{a.Min:0.##} - {a.Max:0.##} {a.Birim}".Trim(), (deger - a.Min) / a.Genislik, durumYazisi, uyari?.Seviye, a.Tur);
         }).ToList();
     }
 
@@ -339,6 +386,128 @@ public class AnaForm : RibbonForm
             _servis.Hava switch { HavaDurumu.Yagmur => Color.FromArgb(30, 136, 229), HavaDurumu.Kuraklik => Color.FromArgb(239, 108, 0), _ => Gosterim.Notr });
 
         _durumYazisi.Caption = $"Son ölçüm: {sonOlcum:HH:mm:ss}    Otomatik ölçüm: {(_otomatikOlcum.Checked ? "açık" : "kapalı")}";
+    }
+
+    // ---------- Sulama, takviye, gözlem ve ayar işlemleri ----------
+
+    private ParselDurumu? SeciliDurum => _durumlar.FirstOrDefault(d => d.Parsel.Id == _seciliParselId);
+
+    private void ListeleriGoster(int parselId)
+    {
+        _gecmisTablosu.DataSource = _servis.Mudahaleler(parselId)
+            .Select(m => new GecmisSatiri(m.Zaman, m.Aciklama, $"{m.Miktar:0.#} {m.Birim}", m.Id)).ToList();
+        _gozlemTablosu.DataSource = _servis.Gozlemler(parselId)
+            .Select(g => new GozlemSatiri(g.Tarih, g.Aciklama, g)).ToList();
+    }
+
+    /// <summary>Parselde eksik olan ilk minerali, yoksa azotu döner.</summary>
+    private OlcumTuru OnerilenMineral() =>
+        SeciliDurum?.Uyarilar.Select(u => u.Tur).FirstOrDefault(t => t is not (OlcumTuru.Nem or OlcumTuru.PH)) is { } tur and not OlcumTuru.Nem
+            ? tur
+            : OlcumTuru.Azot;
+
+    private void MudahaleAc(OlcumTuru tur)
+    {
+        if (SeciliDurum is not { } durum) return;
+        if (tur == OlcumTuru.PH)
+        {
+            XtraMessageBox.Show(this, "pH düzeltmesi (kireç veya kükürt) bu sürümde uzaktan yapılamıyor. Saha gözlemi olarak not edebilirsiniz.",
+                "pH", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        PencereAc(() => new MudahaleFormu(_servis, durum, _araliklar, tur));
+    }
+
+    private void ParseliDuzenle()
+    {
+        if (SeciliDurum is { } durum) PencereAc(() => new ParselFormu(_servis, durum.Parsel));
+    }
+
+    private void GozlemEkle()
+    {
+        if (SeciliDurum is { } durum)
+            PencereAc(() => new GozlemFormu(_servis, new Gozlem { ParselId = durum.Parsel.Id }, durum.Parsel.Numara));
+    }
+
+    private void GozlemiDuzenle()
+    {
+        if (SeciliDurum is { } durum && _gozlemGorunumu.GetFocusedRow() is GozlemSatiri satir)
+            PencereAc(() => new GozlemFormu(_servis, satir.Kaynak, durum.Parsel.Numara));
+    }
+
+    private void GozlemiSil()
+    {
+        if (_gozlemGorunumu.GetFocusedRow() is not GozlemSatiri satir) return;
+        if (Onayla($"\"{satir.Aciklama}\" gözlemi silinecek. Emin misiniz?"))
+            Calistir(() => _servis.GozlemSil(satir.Kaynak.Id));
+    }
+
+    private void GecmisKaydiniSil()
+    {
+        if (_gecmisGorunumu.GetFocusedRow() is not GecmisSatiri satir) return;
+        if (Onayla($"{satir.Tarih:dd.MM.yyyy HH:mm} tarihli \"{satir.Islem}\" kaydı geçmişten silinecek.\n" +
+                   "Not: İşlemin tarladaki etkisi geri alınmaz. Emin misiniz?"))
+            Calistir(() => _servis.MudahaleSil(satir.Id));
+    }
+
+    private bool Onayla(string mesaj) =>
+        XtraMessageBox.Show(this, mesaj, "Silme onayı", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+
+    /// <summary>Düzenleme penceresini açar; kaydedilirse ekranı yeniler.</summary>
+    private void PencereAc(Func<DuzenlemeFormu> olustur)
+    {
+        try
+        {
+            using var pencere = olustur();
+            if (pencere.ShowDialog(this) == DialogResult.OK) Yenile(balonGoster: false);
+        }
+        catch (Exception hata)
+        {
+            XtraMessageBox.Show(this, $"Pencere açılamadı: {hata.Message}", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void Calistir(Action islem)
+    {
+        try
+        {
+            islem();
+            Yenile(balonGoster: false);
+        }
+        catch (Exception hata)
+        {
+            XtraMessageBox.Show(this, $"İşlem yapılamadı: {hata.Message}", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private XtraTabPage Sekme(string baslik, GridControl tablo, Action<PanelControl>? altDugmeler)
+    {
+        var sayfa = new XtraTabPage { Text = baslik };
+        sayfa.Controls.Add(tablo);
+        if (altDugmeler != null)
+        {
+            var alt = new PanelControl
+            {
+                Dock = DockStyle.Bottom,
+                Height = LogicalToDeviceUnits(42),
+                BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder,
+                Padding = new Padding(6)
+            };
+            altDugmeler(alt);
+            sayfa.Controls.Add(alt);
+        }
+        return sayfa;
+    }
+
+    /// <summary>Panele sağdan sola dizilen simgeli düğme ekler.</summary>
+    private void DugmeEkle(PanelControl panel, string yazi, DevExpress.Utils.Svg.SvgImage simge, int genislik, Action tiklandi)
+    {
+        var dugme = new SimpleButton { Text = yazi, Dock = DockStyle.Left, Width = LogicalToDeviceUnits(genislik) };
+        dugme.ImageOptions.SvgImage = simge;
+        dugme.ImageOptions.SvgImageSize = new Size(16, 16);
+        dugme.Click += (_, _) => tiklandi();
+        panel.Controls.Add(new PanelControl { Dock = DockStyle.Left, Width = LogicalToDeviceUnits(6), BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder });
+        panel.Controls.Add(dugme);
     }
 
     // ---------- Tablo görünümü ----------
@@ -363,6 +532,10 @@ public class AnaForm : RibbonForm
         gorunum.OptionsView.ShowVerticalLines = DefaultBoolean.False;
         gorunum.OptionsSelection.EnableAppearanceFocusedCell = false;
         gorunum.RowHeight = 28;
+        gorunum.CustomColumnDisplayText += (_, e) =>
+        {
+            if (e.Value is DateTime tarih) e.DisplayText = tarih.ToString("dd.MM.yyyy HH:mm");
+        };
         return gorunum;
     }
 

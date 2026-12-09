@@ -1,3 +1,5 @@
+using AkilliTarim.Core.Servisler;
+
 namespace AkilliTarim.Core.Modeller;
 
 /// <summary>Bir parsele uzaktan yapılan işlem (sulama veya takviye).</summary>
@@ -20,6 +22,9 @@ public abstract class Mudahale
     public abstract OlcumTuru HedefTur { get; }
     public abstract string Birim { get; }
 
+    /// <summary>Geçmiş listesinde görünen ad (ör. "Sulama", "Azot takviyesi").</summary>
+    public abstract string Aciklama { get; }
+
     /// <summary>Hedef değeri 1 birim yükseltmek için gereken miktar.</summary>
     public abstract double BirimBasinaMiktar { get; }
 
@@ -27,12 +32,21 @@ public abstract class Mudahale
 
     public void Uygula(SensorOlcum olcum) =>
         olcum.DegerAta(HedefTur, olcum.DegerAl(HedefTur) + Miktar / BirimBasinaMiktar);
+
+    /// <summary>Ölçüm türüne uygun müdahaleyi oluşturur: nem için sulama, mineraller için takviye.</summary>
+    public static Mudahale Olustur(OlcumTuru tur, int parselId)
+    {
+        Mudahale mudahale = tur == OlcumTuru.Nem ? new Sulama() : new Takviye(tur);
+        mudahale.ParselId = parselId;
+        return mudahale;
+    }
 }
 
 public class Sulama : Mudahale
 {
     public override OlcumTuru HedefTur => OlcumTuru.Nem;
     public override string Birim => "litre";
+    public override string Aciklama => "Sulama";
     public override double BirimBasinaMiktar => 100; // nemi %1 artırmak için litre
 }
 
@@ -41,6 +55,7 @@ public class Takviye : Mudahale
     public OlcumTuru Mineral { get; private set; }
     public override OlcumTuru HedefTur => Mineral;
     public override string Birim => "gram";
+    public override string Aciklama => $"{TarlaAnalizcisi.Ad(Mineral)} takviyesi";
 
     public override double BirimBasinaMiktar => Mineral switch
     {

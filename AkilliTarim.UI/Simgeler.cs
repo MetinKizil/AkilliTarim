@@ -22,6 +22,24 @@ public static class Simgeler
     public static SvgImage Kup => Olustur(
         """<path d="M16 3l12 6-12 6L4 9z" fill="#9CCC65"/><path d="M4 9l12 6v14L4 23z" fill="#689F38"/><path d="M28 9L16 15v14l12-6z" fill="#33691E"/>""");
 
+    public static SvgImage Damla => Olustur(
+        """<path d="M16 3S7 13.5 7 19.5a9 9 0 0 0 18 0C25 13.5 16 3 16 3z" fill="#1E88E5"/>""");
+
+    public static SvgImage Filiz => Olustur(
+        """<path d="M15 14h2v15h-2z" fill="#6D4C41"/><path d="M16 15c0-7 5-11 12-11 0 7-5 11-12 11z" fill="#7CB342"/><path d="M16 18c0-6-5-9-12-9 0 6 5 9 12 9z" fill="#9CCC65"/>""");
+
+    public static SvgImage Kalem => Olustur(
+        """<path d="M5 23.5V27h3.5L23 12.5 19.5 9z" fill="#546E7A"/><path d="M21 7.5l3.5 3.5 2.3-2.3a1.4 1.4 0 0 0 0-2l-1.5-1.5a1.4 1.4 0 0 0-2 0z" fill="#E57373"/>""");
+
+    public static SvgImage Disli => Olustur(
+        """<path d="M14 2h4v5h-4z M14 25h4v5h-4z M2 14h5v4H2z M25 14h5v4h-5z M5.6 8.4l2.8-2.8 3.5 3.5-2.8 2.8z M20.1 22.9l2.8-2.8 3.5 3.5-2.8 2.8z M5.6 23.6l3.5-3.5 2.8 2.8-3.5 3.5z M20.1 9.1l3.5-3.5 2.8 2.8-3.5 3.5z" fill="#78909C"/><circle cx="16" cy="16" r="9" fill="#78909C"/><circle cx="16" cy="16" r="4" fill="#FFFFFF"/>""");
+
+    public static SvgImage Ekle => Olustur(
+        """<path d="M14 5h4v9h9v4h-9v9h-4v-9H5v-4h9z" fill="#43A047"/>""");
+
+    public static SvgImage Sil => Olustur(
+        """<path d="M11 4h10v3h6v3H5V7h6z" fill="#E53935"/><path d="M7 11h18l-1.5 17h-15z" fill="#E57373"/>""");
+
     private static SvgImage Olustur(string icerik)
     {
         string svg = $"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">{icerik}</svg>""";

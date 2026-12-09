@@ -29,13 +29,38 @@ public class TarlaServisi(ITarlaDeposu depo, ISensorKaynagi sensor)
 
     public Mudahale? Oner(int parselId, OlcumTuru tur) => Analizci().Oner(SonOlcum(parselId), tur);
 
+    /// <summary>Müdahale uygulanırsa ölçümün ne olacağını kaydetmeden hesaplar.</summary>
+    public SensorOlcum Onizle(Mudahale mudahale)
+    {
+        var sonraki = SonOlcum(mudahale.ParselId).Kopyala(DateTime.Now);
+        mudahale.Uygula(sonraki);
+        return sonraki;
+    }
+
     public void Uygula(Mudahale mudahale)
     {
+        if (mudahale.Miktar <= 0) throw new ArgumentException("Miktar sıfırdan büyük olmalı.");
         mudahale.Zaman = DateTime.Now;
         var sonraki = SonOlcum(mudahale.ParselId).Kopyala(mudahale.Zaman);
         mudahale.Uygula(sonraki);
         depo.MudahaleKaydet(mudahale, sonraki);
     }
+
+    public List<Mudahale> Mudahaleler(int parselId) => depo.Mudahaleler(parselId);
+    public void MudahaleSil(int mudahaleId) => depo.MudahaleSil(mudahaleId);
+
+    public List<Gozlem> Gozlemler(int? parselId = null) => depo.Gozlemler(parselId);
+    public void GozlemSil(int gozlemId) => depo.GozlemSil(gozlemId);
+
+    /// <summary>Yeni gözlemi ekler, var olanı günceller.</summary>
+    public void GozlemKaydet(Gozlem gozlem)
+    {
+        if (gozlem.Id == 0) depo.GozlemEkle(gozlem);
+        else depo.GozlemGuncelle(gozlem);
+    }
+
+    public void ParselGuncelle(Parsel parsel) => depo.ParselGuncelle(parsel);
+    public void AralikGuncelle(ParametreAraligi aralik) => depo.AralikGuncelle(aralik);
 
     private TarlaAnalizcisi Analizci() => new(depo.Araliklar());
 

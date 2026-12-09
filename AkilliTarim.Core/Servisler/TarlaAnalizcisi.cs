@@ -55,8 +55,7 @@ public class TarlaAnalizcisi
         double deger = olcum.DegerAl(tur);
         if (deger >= aralik.Min) return null;
 
-        Mudahale mudahale = tur == OlcumTuru.Nem ? new Sulama() : new Takviye(tur);
-        mudahale.ParselId = olcum.ParselId;
+        var mudahale = Mudahale.Olustur(tur, olcum.ParselId);
         mudahale.Miktar = mudahale.MiktarHesapla(aralik.Orta - deger);
         return mudahale;
     }

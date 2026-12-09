@@ -1,0 +1,76 @@
+using AkilliTarim.Core.Modeller;
+using AkilliTarim.Core.Servisler;
+using AkilliTarim.Data;
+using Microsoft.Data.Sqlite;
+
+namespace AkilliTarim.Tests;
+
+public class MudahaleVeGozlemTestleri : IDisposable
+{
+    private readonly string _dosya = Path.Combine(Path.GetTempPath(), $"tarim-test-{Guid.NewGuid():N}.db");
+    private readonly TarlaServisi _servis;
+
+    public MudahaleVeGozlemTestleri()
+    {
+        var secenekler = VeritabaniKurucu.Secenekler(_dosya);
+        VeritabaniKurucu.Hazirla(secenekler, new Random(1));
+        _servis = new TarlaServisi(new EfTarlaDeposu(secenekler), new SimuleSensor(new Random(2)));
+    }
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        File.Delete(_dosya);
+    }
+
+    [Theory]
+    [InlineData(OlcumTuru.Nem, typeof(Sulama), "Sulama")]
+    [InlineData(OlcumTuru.Cinko, typeof(Takviye), "çinko takviyesi")]
+    public void Fabrika_dogru_mudahaleyi_olusturur(OlcumTuru tur, Type beklenen, string aciklama)
+    {
+        var mudahale = Mudahale.Olustur(tur, 3);
+        Assert.IsType(beklenen, mudahale);
+        Assert.Equal(aciklama, mudahale.Aciklama);
+        Assert.Equal(3, mudahale.ParselId);
+    }
+
+    [Fact]
+    public void Onizleme_kaydetmeden_sonucu_hesaplar()
+    {
+        var once = _servis.Durumlar()[0];
+        var sulama = Mudahale.Olustur(OlcumTuru.Nem, once.Parsel.Id);
+        sulama.Miktar = 500; // %5 nem
+
+        double sonra = _servis.Onizle(sulama).Nem;
+
+        Assert.Equal(Math.Min(100, Math.Round(once.Olcum.Nem + 5, 2)), sonra, 2);
+        Assert.Equal(once.Olcum.Nem, _servis.Durumlar()[0].Olcum.Nem);
+        Assert.Empty(_servis.Mudahaleler(once.Parsel.Id));
+    }
+
+    [Fact]
+    public void Miktari_girilmemis_mudahale_uygulanmaz() =>
+        Assert.Throws<ArgumentException>(() => _servis.Uygula(Mudahale.Olustur(OlcumTuru.Azot, 1)));
+
+    [Fact]
+    public void Gozlem_kaydet_ekler_ve_gunceller()
+    {
+        var gozlem = new Gozlem { ParselId = 2, Aciklama = "Budama yapıldı" };
+        _servis.GozlemKaydet(gozlem);
+        gozlem.Aciklama = "Budama ve ilaçlama yapıldı";
+        _servis.GozlemKaydet(gozlem);
+
+        Assert.Equal("Budama ve ilaçlama yapıldı", Assert.Single(_servis.Gozlemler(2)).Aciklama);
+    }
+
+    [Fact]
+    public void Mudahale_gecmisten_silinir()
+    {
+        var takviye = Mudahale.Olustur(OlcumTuru.Potasyum, 4);
+        takviye.Miktar = 100;
+        _servis.Uygula(takviye);
+
+        _servis.MudahaleSil(Assert.Single(_servis.Mudahaleler(4)).Id);
+        Assert.Empty(_servis.Mudahaleler(4));
+    }
+}
