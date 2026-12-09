@@ -10,6 +10,7 @@ public static class Gosterim
     public static readonly Color Orta = Color.FromArgb(226, 165, 52);
     public static readonly Color Kotu = Color.FromArgb(200, 84, 62);
     public static readonly Color Toprak = Color.FromArgb(101, 72, 58);
+    public static readonly Color Su = Color.FromArgb(30, 136, 229);
     public static readonly Color Notr = Color.FromArgb(96, 125, 139);
 
     // Puan rengi için durak noktaları: aralarındaki puanlar renk karışımıyla yumuşak geçer.

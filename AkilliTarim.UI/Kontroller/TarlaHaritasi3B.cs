@@ -29,6 +29,8 @@ public class TarlaHaritasi3B : UserControl, ITarlaGorunumu
     private readonly Dictionary<GeometryModel3D, int> _modeldenParsel = [];
     private readonly Dictionary<int, (GeometryModel3D Zemin, GeometryModel3D Tac)> _parselModelleri = [];
     private readonly TranslateTransform3D _cerceveKonumu = new(0, -50, 0);
+    private readonly Model3DGroup _isaretGrubu = new();
+    private IReadOnlyDictionary<int, string>? _isaretler;
 
     private List<ParselDurumu> _durumlar = [];
     private int? _seciliParselId;
@@ -104,9 +106,17 @@ public class TarlaHaritasi3B : UserControl, ITarlaGorunumu
         bool yeniTarla = durumlar.Count != _durumlar.Count || durumlar.Any(d => !_parselModelleri.ContainsKey(d.Parsel.Id));
         _durumlar = durumlar;
         if (yeniTarla) SahneyiKur();
+        IsaretleriCiz();
         RenkleriGuncelle();
         CerceveyiTasi();
         if (_uzerindekiParselId != null) BilgiyiGoster();
+    }
+
+    public void Isaretle(IReadOnlyDictionary<int, string>? isaretler)
+    {
+        _isaretler = isaretler;
+        IsaretleriCiz();
+        RenkleriGuncelle();
     }
 
     public void GorunumuSifirla()
@@ -165,6 +175,7 @@ public class TarlaHaritasi3B : UserControl, ITarlaGorunumu
         });
         cerceve.Transform = _cerceveKonumu;
         grup.Children.Add(cerceve);
+        grup.Children.Add(_isaretGrubu);
 
         _sahne.Children.Clear();
         _sahne.Children.Add(new ModelVisual3D { Content = grup });
@@ -177,6 +188,7 @@ public class TarlaHaritasi3B : UserControl, ITarlaGorunumu
             if (!_parselModelleri.TryGetValue(durum.Parsel.Id, out var model)) continue;
             var renk = Gosterim.PuanRengi(durum.VerimPuani);
             if (durum.Parsel.Id == _uzerindekiParselId) renk = ControlPaint.Light(renk, 0.4f);
+            else if (_isaretler != null && !_isaretler.ContainsKey(durum.Parsel.Id)) renk = ControlPaint.Light(renk, 1.1f); // toplu işlemde seçilmeyenler soluk
             model.Zemin.Material = model.Zemin.BackMaterial = Malzeme(renk);
             model.Tac.Material = model.Tac.BackMaterial = Malzeme(TacRengi(durum.VerimPuani));
         }
@@ -188,6 +200,28 @@ public class TarlaHaritasi3B : UserControl, ITarlaGorunumu
         double t = Math.Clamp(puan / 100.0, 0, 1);
         int Karistir(int kuru, int saglikli) => (int)Math.Round(kuru + (saglikli - kuru) * t);
         return Color.FromArgb(Karistir(160, 72), Karistir(140, 108), Karistir(78, 38));
+    }
+
+    /// <summary>Toplu işlemde seçilen her parselin çevresine mavi, parlak bir çerçeve koyar.</summary>
+    private void IsaretleriCiz()
+    {
+        _isaretGrubu.Children.Clear();
+        if (_isaretler == null) return;
+        var malzeme = new MaterialGroup
+        {
+            Children =
+            {
+                new DiffuseMaterial(new WM.SolidColorBrush(WM.Color.FromRgb(Gosterim.Su.R, Gosterim.Su.G, Gosterim.Su.B))),
+                new EmissiveMaterial(new WM.SolidColorBrush(WM.Color.FromRgb(10, 70, 160)))
+            }
+        };
+        foreach (var durum in _durumlar.Where(d => _isaretler.ContainsKey(d.Parsel.Id)))
+        {
+            var (x, z) = Merkez(durum.Parsel);
+            var model = Model(CerceveAgi(), malzeme);
+            model.Transform = new TranslateTransform3D(x, 0.01, z);
+            _isaretGrubu.Children.Add(model);
+        }
     }
 
     private void CerceveyiTasi()

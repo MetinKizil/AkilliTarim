@@ -55,6 +55,15 @@ public class AnaForm : RibbonForm
     private HashSet<(int Parsel, OlcumTuru Tur)> _bilinenKritikler = [];
     private int? _seciliParselId;
 
+    // Toplu işlem modu: haritada işaretlenen parsellere tek komutla sulama/takviye
+    private readonly PanelControl _topluCubuk = new();
+    private readonly LabelControl _topluYazi = new() { AllowHtmlString = true };
+    private readonly ComboBoxEdit _topluTur = new();
+    private readonly SimpleButton _topluUygula = new();
+    private OlcumTuru? _topluIslem;
+    private Dictionary<int, Mudahale> _topluOneriler = [];
+    private HashSet<int> _topluSecili = [];
+
     public AnaForm(TarlaServisi servis)
     {
         _servis = servis;
@@ -134,12 +143,22 @@ public class AnaForm : RibbonForm
         var araliklar = new BarButtonItem { Caption = "İdeal aralıklar", RibbonStyle = RibbonItemStyles.SmallWithText };
         araliklar.ImageOptions.SvgImage = Simgeler.Disli;
         araliklar.ItemClick += (_, _) => PencereAc(() => new AraliklarFormu(_servis));
+        var topluSulama = new BarButtonItem { Caption = "Toplu sulama", RibbonStyle = RibbonItemStyles.SmallWithText };
+        topluSulama.ImageOptions.SvgImage = Simgeler.Damla;
+        topluSulama.ItemClick += (_, _) => TopluBaslat(OlcumTuru.Nem);
+        var topluTakviye = new BarButtonItem { Caption = "Toplu takviye", RibbonStyle = RibbonItemStyles.SmallWithText };
+        topluTakviye.ImageOptions.SvgImage = Simgeler.Filiz;
+        topluTakviye.ItemClick += (_, _) => TopluBaslat(EnCokIhtiyacOlanMineral());
+        var topluGrubu = new RibbonPageGroup("Toplu işlem") { AllowTextClipping = false };
+        topluGrubu.ItemLinks.Add(topluSulama);
+        topluGrubu.ItemLinks.Add(topluTakviye);
+
         var ayarGrubu = new RibbonPageGroup("Ayarlar") { AllowTextClipping = false };
         ayarGrubu.ItemLinks.Add(araliklar);
 
-        _serit.Items.AddRange([simdiOlc, _otomatikOlcum, sifirla, araliklar, _durumYazisi]);
+        _serit.Items.AddRange([simdiOlc, _otomatikOlcum, sifirla, topluSulama, topluTakviye, araliklar, _durumYazisi]);
         var sayfa = new RibbonPage("Tarla");
-        sayfa.Groups.AddRange([sensorGrubu, havaGrubu, gorunumGrubu, ayarGrubu]);
+        sayfa.Groups.AddRange([sensorGrubu, topluGrubu, havaGrubu, gorunumGrubu, ayarGrubu]);
         _serit.Pages.Add(sayfa);
         _durumCubugu.ItemLinks.Add(_durumYazisi);
 
@@ -224,6 +243,7 @@ public class AnaForm : RibbonForm
         // Solda tarla tüm yüksekliği kullanır
         var anaBolum = new SplitContainerControl { Dock = DockStyle.Fill, FixedPanel = SplitFixedPanel.Panel2, Padding = new Padding(6) };
         anaBolum.Panel1.Controls.Add(sekmeler);
+        anaBolum.Panel1.Controls.Add(TopluCubukKur());
         anaBolum.Panel2.Controls.Add(sagSutun);
 
         Controls.Add(anaBolum);
@@ -311,10 +331,12 @@ public class AnaForm : RibbonForm
 
         DetayiGoster();
         OzetiYaz();
+        if (_topluIslem is { } topluTur) TopluBaslat(topluTur, secimiKoru: true);
     }
 
     private void ParselSec(int? parselId)
     {
+        if (_topluIslem != null && parselId is { } id) TopluSecimDegistir(id);
         _seciliParselId = parselId;
         foreach (var gorunum in _gorunumler) gorunum.SeciliParselId = parselId;
         DetayiGoster();
@@ -388,6 +410,148 @@ public class AnaForm : RibbonForm
         _durumYazisi.Caption = $"Son ölçüm: {sonOlcum:HH:mm:ss}    Otomatik ölçüm: {(_otomatikOlcum.Checked ? "açık" : "kapalı")}";
     }
 
+    // ---------- Toplu sulama / takviye ----------
+
+    private PanelControl TopluCubukKur()
+    {
+        _topluCubuk.Dock = DockStyle.Top;
+        _topluCubuk.Visible = false;
+        _topluCubuk.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;
+        _topluCubuk.Appearance.BackColor = Color.FromArgb(227, 240, 252);
+        _topluCubuk.Appearance.Options.UseBackColor = true;
+        _topluCubuk.Padding = new Padding(10, 8, 10, 8);
+
+        _topluTur.Dock = DockStyle.Left;
+        _topluTur.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
+        _topluTur.SelectedIndexChanged += (_, _) =>
+        {
+            if (_topluTur.SelectedItem is TopluSecenek secenek && secenek.Tur != _topluIslem) TopluBaslat(secenek.Tur);
+        };
+
+        _topluYazi.Dock = DockStyle.Fill;
+        _topluYazi.Padding = new Padding(12, 0, 8, 0);
+        _topluYazi.AutoSizeMode = LabelAutoSizeMode.None;
+        _topluYazi.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        _topluYazi.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
+
+        var vazgec = new SimpleButton { Text = "Vazgeç", Dock = DockStyle.Right };
+        vazgec.Click += (_, _) => TopluBitir();
+        _topluUygula.Dock = DockStyle.Right;
+        _topluUygula.ImageOptions.SvgImageSize = new Size(16, 16);
+        _topluUygula.Appearance.Font = new Font(_topluUygula.Appearance.Font, FontStyle.Bold);
+        _topluUygula.Click += (_, _) => TopluUygula();
+
+        _topluCubuk.Controls.Add(_topluYazi);
+        _topluCubuk.Controls.Add(_topluTur);
+        _topluCubuk.Controls.Add(_topluUygula);
+        _topluCubuk.Controls.Add(new PanelControl { Dock = DockStyle.Right, Width = 6, BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder, BackColor = Color.Transparent });
+        _topluCubuk.Controls.Add(vazgec);
+        Load += (_, _) =>
+        {
+            _topluCubuk.Height = LogicalToDeviceUnits(52);
+            _topluTur.Width = LogicalToDeviceUnits(230);
+            _topluUygula.Width = LogicalToDeviceUnits(150);
+            vazgec.Width = LogicalToDeviceUnits(90);
+        };
+        return _topluCubuk;
+    }
+
+    private record TopluSecenek(OlcumTuru Tur, string Ad)
+    {
+        public override string ToString() => Ad;
+    }
+
+    private static string TopluAd(OlcumTuru tur) => tur == OlcumTuru.Nem ? "Sulama" : $"{Gosterim.Baslik(tur)} takviyesi";
+
+    private OlcumTuru EnCokIhtiyacOlanMineral() =>
+        Enum.GetValues<OlcumTuru>()
+            .Where(t => t is not (OlcumTuru.Nem or OlcumTuru.PH))
+            .OrderByDescending(t => _servis.TopluOneriler(t).Count)
+            .First();
+
+    /// <summary>
+    /// Toplu işlem modunu açar: bu işleme ihtiyacı olan tüm parseller önerilen miktarla haritada işaretlenir.
+    /// secimiKoru: yeni ölçümden sonra kullanıcının kaldırdığı işaretler geri gelmesin.
+    /// </summary>
+    private void TopluBaslat(OlcumTuru tur, bool secimiKoru = false)
+    {
+        var oncekiOneriler = _topluOneriler;
+        _topluOneriler = _servis.TopluOneriler(tur).ToDictionary(m => m.ParselId);
+        _topluSecili = secimiKoru && tur == _topluIslem
+            ? _topluOneriler.Keys.Where(id => _topluSecili.Contains(id) || !oncekiOneriler.ContainsKey(id)).ToHashSet()
+            : _topluOneriler.Keys.ToHashSet();
+        _topluIslem = tur;
+
+        _topluTur.Properties.Items.BeginUpdate();
+        _topluTur.Properties.Items.Clear();
+        foreach (var secenek in Enum.GetValues<OlcumTuru>().Where(t => t != OlcumTuru.PH))
+            _topluTur.Properties.Items.Add(new TopluSecenek(secenek, $"{TopluAd(secenek)}  ({_servis.TopluOneriler(secenek).Count} parsel)"));
+        _topluTur.Properties.Items.EndUpdate();
+        _topluTur.SelectedItem = _topluTur.Properties.Items.Cast<TopluSecenek>().First(s => s.Tur == tur);
+
+        _topluUygula.Text = tur == OlcumTuru.Nem ? "Sula" : "Takviye uygula";
+        _topluUygula.ImageOptions.SvgImage = tur == OlcumTuru.Nem ? Simgeler.Damla : Simgeler.Filiz;
+        _topluCubuk.Visible = true;
+        TopluGoster();
+    }
+
+    private void TopluSecimDegistir(int parselId)
+    {
+        if (!_topluOneriler.ContainsKey(parselId)) return;
+        if (!_topluSecili.Remove(parselId)) _topluSecili.Add(parselId);
+        TopluGoster();
+    }
+
+    private void TopluGoster()
+    {
+        var secilenler = _topluSecili.Select(id => _topluOneriler[id]).ToList();
+        var isaretler = secilenler.ToDictionary(m => m.ParselId, m => $"{m.Miktar:n0} {(m.Birim == "litre" ? "L" : "g")}");
+        foreach (var gorunum in _gorunumler) gorunum.Isaretle(isaretler);
+
+        string ad = TopluAd(_topluIslem!.Value);
+        if (_topluOneriler.Count == 0)
+        {
+            _topluYazi.Text = $"<b>{ad}</b> gereken parsel yok. Tüm parseller ideal alt sınırın üzerinde.";
+            _topluUygula.Enabled = false;
+            return;
+        }
+        string birim = _topluOneriler.Values.First().Birim;
+        _topluYazi.Text = $"<b>{secilenler.Count} / {_topluOneriler.Count} parsel</b> işaretli, toplam <b>{secilenler.Sum(m => m.Miktar):n0} {birim}</b>. " +
+                          "<color=gray>Parsele tıklayarak işareti kaldırın / ekleyin.</color>";
+        _topluUygula.Enabled = secilenler.Count > 0;
+    }
+
+    private void TopluUygula()
+    {
+        var secilenler = _topluSecili.Select(id => _topluOneriler[id]).ToList();
+        if (secilenler.Count == 0) return;
+        string birim = secilenler[0].Birim;
+        string soru = $"{secilenler.Count} parsele toplam {secilenler.Sum(m => m.Miktar):n0} {birim} uygulanacak " +
+                      $"({TopluAd(_topluIslem!.Value).ToLower()}). Onaylıyor musunuz?";
+        if (XtraMessageBox.Show(this, soru, "Toplu işlem", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+
+        try
+        {
+            int sayi = _servis.TopluUygula(secilenler);
+            TopluBitir();
+            Yenile(balonGoster: false);
+            _durumYazisi.Caption = $"{sayi} parsele {TopluAd(secilenler[0].HedefTur).ToLower()} uygulandı ({DateTime.Now:HH:mm}).";
+        }
+        catch (Exception hata)
+        {
+            XtraMessageBox.Show(this, $"Toplu işlem yapılamadı: {hata.Message}", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void TopluBitir()
+    {
+        _topluIslem = null;
+        _topluOneriler = [];
+        _topluSecili = [];
+        _topluCubuk.Visible = false;
+        foreach (var gorunum in _gorunumler) gorunum.Isaretle(null);
+    }
+
     // ---------- Sulama, takviye, gözlem ve ayar işlemleri ----------
 
     private ParselDurumu? SeciliDurum => _durumlar.FirstOrDefault(d => d.Parsel.Id == _seciliParselId);
@@ -417,6 +581,7 @@ public class AnaForm : RibbonForm
         }
         PencereAc(() => new MudahaleFormu(_servis, durum, _araliklar, tur));
     }
+
 
     private void ParseliDuzenle()
     {

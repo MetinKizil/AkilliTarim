@@ -46,6 +46,29 @@ public class TarlaServisi(ITarlaDeposu depo, ISensorKaynagi sensor)
         depo.MudahaleKaydet(mudahale, sonraki);
     }
 
+    /// <summary>Bu ölçüm türünde ideal alt sınırın altına düşmüş tüm parseller için önerilen müdahaleler.</summary>
+    public List<Mudahale> TopluOneriler(OlcumTuru tur)
+    {
+        var analizci = Analizci();
+        return depo.SonOlcumler().Values
+            .Select(o => analizci.Oner(o, tur))
+            .OfType<Mudahale>()
+            .OrderBy(m => m.ParselId)
+            .ToList();
+    }
+
+    /// <summary>Birden çok müdahaleyi tek komutla uygular. Önce hepsini doğrular, sonra uygular.</summary>
+    public int TopluUygula(IReadOnlyCollection<Mudahale> mudahaleler)
+    {
+        if (mudahaleler.Count == 0) throw new ArgumentException("Uygulanacak parsel seçilmedi.");
+        if (mudahaleler.Any(m => m.Miktar <= 0)) throw new ArgumentException("Tüm miktarlar sıfırdan büyük olmalı.");
+        if (mudahaleler.GroupBy(m => (m.ParselId, m.HedefTur)).Any(g => g.Count() > 1))
+            throw new ArgumentException("Aynı parsele aynı işlem iki kez seçilmiş.");
+
+        foreach (var mudahale in mudahaleler) Uygula(mudahale);
+        return mudahaleler.Count;
+    }
+
     public List<Mudahale> Mudahaleler(int parselId) => depo.Mudahaleler(parselId);
     public void MudahaleSil(int mudahaleId) => depo.MudahaleSil(mudahaleId);
 

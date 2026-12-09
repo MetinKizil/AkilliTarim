@@ -18,6 +18,7 @@ public class TarlaHaritasi : XtraUserControl, ITarlaGorunumu
     private List<ParselDurumu> _durumlar = [];
     private int? _seciliParselId;
     private int? _uzerindekiParselId;
+    private IReadOnlyDictionary<int, string>? _isaretler;
 
     [DefaultValue(6)]
     public int Boyut { get; set; } = 6;
@@ -40,6 +41,12 @@ public class TarlaHaritasi : XtraUserControl, ITarlaGorunumu
     public void Guncelle(List<ParselDurumu> durumlar)
     {
         _durumlar = durumlar;
+        Invalidate();
+    }
+
+    public void Isaretle(IReadOnlyDictionary<int, string>? isaretler)
+    {
+        _isaretler = isaretler;
         Invalidate();
     }
 
@@ -80,6 +87,12 @@ public class TarlaHaritasi : XtraUserControl, ITarlaGorunumu
                    ControlPaint.Dark(renk, 0.05f), LinearGradientMode.Vertical))
         {
             g.FillPath(dolgu, yol);
+            if (_isaretler != null && !_isaretler.ContainsKey(durum.Parsel.Id))
+            {
+                // Toplu işlemde seçilmeyen parseller soluk görünür.
+                using var sis = new SolidBrush(Color.FromArgb(150, Color.White));
+                g.FillPath(sis, yol);
+            }
             if (secili)
             {
                 using var kalem = new Pen(Color.White, Math.Max(3, hucre * 0.05f));
@@ -93,16 +106,38 @@ public class TarlaHaritasi : XtraUserControl, ITarlaGorunumu
         var orta = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         g.DrawString(durum.VerimPuani.ToString(), puanYazisi, yazi, kutu, orta);
 
+        string? etiket = null;
+        bool isaretli = _isaretler != null && _isaretler.TryGetValue(durum.Parsel.Id, out etiket);
+        if (isaretli) IsaretCiz(g, kutu, hucre, yaricap, etiket!, eksikYazisi);
+
         // Hücre küçükse yalnızca puan yazılır; ayrıntı ipucunda görünür.
         if (hucre < KucukHucre) return;
         g.DrawString($"#{durum.Parsel.Numara}", numaraYazisi, soluk, kutu.X + hucre * 0.07f, kutu.Y + hucre * 0.05f);
 
         string eksikler = string.Join(" ", durum.Uyarilar.Select(u => Gosterim.Kisa(u.Tur)).Distinct());
-        if (eksikler.Length > 0)
+        if (eksikler.Length > 0 && !isaretli)
         {
             var alt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Far };
             g.DrawString(eksikler, eksikYazisi, soluk, RectangleF.Inflate(kutu, -2, -hucre * 0.06f), alt);
         }
+    }
+
+    /// <summary>Mavi çerçeve ve altta miktar etiketi.</summary>
+    private static void IsaretCiz(Graphics g, RectangleF kutu, float hucre, float yaricap, string etiket, Font yaziTipi)
+    {
+        using (var yol = OzetKarti.YuvarlakYol(RectangleF.Inflate(kutu, -1, -1), yaricap))
+        using (var kalem = new Pen(Gosterim.Su, Math.Max(3, hucre * 0.055f)))
+            g.DrawPath(kalem, yol);
+
+        using var kalin = new Font(yaziTipi, FontStyle.Bold);
+        var boyut = g.MeasureString(etiket, kalin);
+        var hap = new RectangleF(kutu.X + (kutu.Width - boyut.Width - 12) / 2, kutu.Bottom - boyut.Height - hucre * 0.07f,
+            boyut.Width + 12, boyut.Height + 2);
+        using (var yol = OzetKarti.YuvarlakYol(hap, hap.Height / 2))
+        using (var zemin = new SolidBrush(Gosterim.Su))
+            g.FillPath(zemin, yol);
+        var orta = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        g.DrawString(etiket, kalin, Brushes.White, hap, orta);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)

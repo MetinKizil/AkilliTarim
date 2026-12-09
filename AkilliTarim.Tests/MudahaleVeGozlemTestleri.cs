@@ -73,4 +73,21 @@ public class MudahaleVeGozlemTestleri : IDisposable
         _servis.MudahaleSil(Assert.Single(_servis.Mudahaleler(4)).Id);
         Assert.Empty(_servis.Mudahaleler(4));
     }
+    [Fact]
+    public void Toplu_sulama_ihtiyaci_olan_tum_parselleri_ideale_getirir()
+    {
+        _servis.Hava = HavaDurumu.Kuraklik;
+        for (int i = 0; i < 30; i++) _servis.Ilerlet(); // tarlayı kurut
+
+        var oneriler = _servis.TopluOneriler(OlcumTuru.Nem);
+        Assert.NotEmpty(oneriler);
+
+        Assert.Equal(oneriler.Count, _servis.TopluUygula(oneriler));
+        Assert.Empty(_servis.TopluOneriler(OlcumTuru.Nem));
+        Assert.All(oneriler, m => Assert.Single(_servis.Mudahaleler(m.ParselId)));
+    }
+
+    [Fact]
+    public void Toplu_uygulama_bos_listeyi_reddeder() =>
+        Assert.Throws<ArgumentException>(() => _servis.TopluUygula([]));
 }
