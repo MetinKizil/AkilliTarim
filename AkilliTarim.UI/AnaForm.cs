@@ -2,16 +2,19 @@ using AkilliTarim.Core.Modeller;
 using AkilliTarim.Core.Servisler;
 using AkilliTarim.UI.Kontroller;
 using DevExpress.Utils;
+using DevExpress.Utils.Layout;
 using DevExpress.XtraBars;
 using DevExpress.XtraBars.Alerter;
 using DevExpress.XtraBars.Ribbon;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Views.Base;
 using DevExpress.XtraGrid.Views.Grid;
+using DevExpress.XtraTab;
 
 namespace AkilliTarim.UI;
 
-/// <summary>Ana ekran: tarla haritası, parsel detayı ve bildirimler.</summary>
+/// <summary>Ana ekran: özet kartlar, 2B/3B tarla, parsel detayı ve bildirimler.</summary>
 public class AnaForm : RibbonForm
 {
     private const int OlcumAraligiMs = 60_000;
@@ -21,8 +24,17 @@ public class AnaForm : RibbonForm
     private readonly RibbonControl _serit = new();
     private readonly RibbonStatusBar _durumCubugu = new();
     private readonly BarStaticItem _durumYazisi = new();
-    private readonly BarCheckItem _otomatikOlcum = new() { Caption = "Otomatik ölçüm (1 dk)", Checked = true };
-    private readonly TarlaHaritasi _harita = new() { Dock = DockStyle.Fill };
+    private readonly BarToggleSwitchItem _otomatikOlcum = new() { Caption = "Otomatik ölçüm (1 dk)", Checked = true };
+
+    private readonly TarlaHaritasi _harita2B = new() { Dock = DockStyle.Fill };
+    private readonly TarlaHaritasi3B _harita3B = new() { Dock = DockStyle.Fill };
+    private readonly ITarlaGorunumu[] _gorunumler;
+
+    private readonly OzetKarti _verimKarti = new("Ortalama verim");
+    private readonly OzetKarti _sorunKarti = new("Sorunlu parsel");
+    private readonly OzetKarti _kritikKarti = new("Kritik uyarı");
+    private readonly OzetKarti _havaKarti = new("Hava durumu");
+
     private readonly LabelControl _parselBasligi = new();
     private readonly LabelControl _parselOzeti = new();
     private readonly GridControl _detayTablosu = new() { Dock = DockStyle.Fill };
@@ -35,10 +47,12 @@ public class AnaForm : RibbonForm
     private List<ParselDurumu> _durumlar = [];
     private List<ParametreAraligi> _araliklar = [];
     private HashSet<(int Parsel, OlcumTuru Tur)> _bilinenKritikler = [];
+    private int? _seciliParselId;
 
     public AnaForm(TarlaServisi servis)
     {
         _servis = servis;
+        _gorunumler = [_harita2B, _harita3B];
         _detayGorunumu = TabloKur(_detayTablosu);
         _bildirimGorunumu = TabloKur(_bildirimTablosu);
 
@@ -53,10 +67,11 @@ public class AnaForm : RibbonForm
 
         Yenile(balonGoster: false);
         SutunlariAyarla();
-        _harita.SeciliParselId = _durumlar.OrderBy(d => d.VerimPuani).FirstOrDefault()?.Parsel.Id;
-        DetayiGoster();
+        ParselSec(_durumlar.OrderBy(d => d.VerimPuani).FirstOrDefault()?.Parsel.Id);
         _zamanlayici.Start();
     }
+
+    // ---------- Ekran düzeni ----------
 
     private void SeritKur()
     {
@@ -65,9 +80,10 @@ public class AnaForm : RibbonForm
         _durumCubugu.Ribbon = _serit;
         _serit.ShowApplicationButton = DefaultBoolean.False;
         _serit.ToolbarLocation = RibbonQuickAccessToolbarLocation.Hidden;
+        _serit.RibbonStyle = RibbonControlStyle.OfficeUniversal; // tek satırlık kompakt şerit
 
-        var simdiOlc = new BarButtonItem { Caption = "Şimdi ölç" };
-        simdiOlc.ImageOptions.ImageUri.Uri = "Refresh";
+        var simdiOlc = new BarButtonItem { Caption = "Şimdi ölç", RibbonStyle = RibbonItemStyles.SmallWithText };
+        simdiOlc.ImageOptions.SvgImage = Simgeler.Yenile;
         simdiOlc.ItemClick += (_, _) => Olc();
         _otomatikOlcum.CheckedChanged += (_, _) => _zamanlayici.Enabled = _otomatikOlcum.Checked;
 
@@ -78,20 +94,38 @@ public class AnaForm : RibbonForm
         var havaGrubu = new RibbonPageGroup("Hava durumu (simülasyon)") { AllowTextClipping = false };
         foreach (var hava in Enum.GetValues<HavaDurumu>())
         {
-            var dugme = new BarCheckItem { Caption = Gosterim.Hava(hava), GroupIndex = 1, Checked = hava == _servis.Hava };
+            var dugme = new BarCheckItem
+            {
+                Caption = Gosterim.Hava(hava),
+                GroupIndex = 1,
+                Checked = hava == _servis.Hava,
+                RibbonStyle = RibbonItemStyles.SmallWithText
+            };
+            dugme.ImageOptions.SvgImage = hava switch
+            {
+                HavaDurumu.Yagmur => Simgeler.Yagmur,
+                HavaDurumu.Kuraklik => Simgeler.Kurak,
+                _ => Simgeler.Normal
+            };
             dugme.CheckedChanged += (_, _) =>
             {
                 if (!dugme.Checked) return;
                 _servis.Hava = hava;
-                DurumCubugunuYaz();
+                OzetiYaz();
             };
             _serit.Items.Add(dugme);
             havaGrubu.ItemLinks.Add(dugme);
         }
 
-        _serit.Items.AddRange([simdiOlc, _otomatikOlcum, _durumYazisi]);
+        var sifirla = new BarButtonItem { Caption = "3B görünümü sıfırla", RibbonStyle = RibbonItemStyles.SmallWithText };
+        sifirla.ImageOptions.SvgImage = Simgeler.Kup;
+        sifirla.ItemClick += (_, _) => _harita3B.GorunumuSifirla();
+        var gorunumGrubu = new RibbonPageGroup("Görünüm") { AllowTextClipping = false };
+        gorunumGrubu.ItemLinks.Add(sifirla);
+
+        _serit.Items.AddRange([simdiOlc, _otomatikOlcum, sifirla, _durumYazisi]);
         var sayfa = new RibbonPage("Tarla");
-        sayfa.Groups.AddRange([sensorGrubu, havaGrubu]);
+        sayfa.Groups.AddRange([sensorGrubu, havaGrubu, gorunumGrubu]);
         _serit.Pages.Add(sayfa);
         _durumCubugu.ItemLinks.Add(_durumYazisi);
 
@@ -101,78 +135,101 @@ public class AnaForm : RibbonForm
 
     private void EkraniKur()
     {
-        var haritaKutusu = new GroupControl { Text = "Zeytin tarlası (6 x 6 parsel)", Dock = DockStyle.Fill };
+        // Üstte dört özet kartı
+        var kartlar = new TablePanel { Dock = DockStyle.Top, Padding = new Padding(6, 6, 6, 0) };
+        kartlar.Rows.Add(new TablePanelRow(TablePanelEntityStyle.Relative, 1));
+        OzetKarti[] tumKartlar = [_verimKarti, _sorunKarti, _kritikKarti, _havaKarti];
+        for (int i = 0; i < tumKartlar.Length; i++)
+        {
+            kartlar.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1));
+            kartlar.Controls.Add(tumKartlar[i]);
+            kartlar.SetCell(tumKartlar[i], 0, i);
+        }
+
+        // Ortada 2B / 3B sekmeleri
         var aciklama = new LabelControl
         {
-            Text = "Renk verim puanını gösterir:  yeşil 80-100,  sarı 50-79,  kırmızı 0-49.  Alttaki kısaltmalar eksik ya da fazla olan değerlerdir.",
+            Text = "Renk verim puanını gösterir: puan düştükçe zeytin yeşilinden hardala, oradan kiremit rengine geçer.   " +
+                   "Alttaki kısaltmalar sorunlu değerlerdir.  Ayrıntı için parselin üzerine gelin.",
             Dock = DockStyle.Bottom,
-            Padding = new Padding(8, 4, 8, 6),
+            Padding = new Padding(10, 4, 10, 8),
             AutoSizeMode = LabelAutoSizeMode.Vertical
         };
-        haritaKutusu.Controls.Add(_harita);
-        haritaKutusu.Controls.Add(aciklama);
+        aciklama.Appearance.ForeColor = Color.DimGray;
+        var sayfa2B = new XtraTabPage { Text = "Harita (2B)" };
+        sayfa2B.Controls.Add(_harita2B);
+        sayfa2B.Controls.Add(aciklama);
+        var sayfa3B = new XtraTabPage { Text = "Tarla (3B)" };
+        sayfa3B.Controls.Add(_harita3B);
+        var sekmeler = new XtraTabControl { Dock = DockStyle.Fill };
+        sekmeler.TabPages.AddRange([sayfa2B, sayfa3B]);
 
-        _parselBasligi.Appearance.Font = new Font(AppearanceObject.DefaultFont.FontFamily, 14, FontStyle.Bold);
-        _parselBasligi.AutoSizeMode = LabelAutoSizeMode.Vertical;
-        _parselBasligi.Dock = DockStyle.Top;
-        _parselBasligi.Padding = new Padding(8, 8, 8, 2);
-        _parselOzeti.AutoSizeMode = LabelAutoSizeMode.Vertical;
-        _parselOzeti.Dock = DockStyle.Top;
-        _parselOzeti.Padding = new Padding(8, 2, 8, 8);
-
+        // Sağda parsel detayı
+        _parselBasligi.AllowHtmlString = true;
+        _parselBasligi.Appearance.Font = new Font("Segoe UI", 11);
+        _parselOzeti.Appearance.ForeColor = Color.DimGray;
+        foreach (var (etiket, ust, alt) in new[] { (_parselBasligi, 8, 0), (_parselOzeti, 0, 8) })
+        {
+            etiket.AutoSizeMode = LabelAutoSizeMode.Vertical;
+            etiket.Dock = DockStyle.Top;
+            etiket.Padding = new Padding(12, ust, 12, alt);
+        }
         var detayKutusu = new GroupControl { Text = "Parsel detayı", Dock = DockStyle.Fill };
         detayKutusu.Controls.Add(_detayTablosu);
         detayKutusu.Controls.Add(_parselOzeti);
         detayKutusu.Controls.Add(_parselBasligi);
 
-        var ustBolum = new SplitContainerControl { Dock = DockStyle.Fill, FixedPanel = SplitFixedPanel.Panel2 };
-        ustBolum.Panel1.Controls.Add(haritaKutusu);
-        ustBolum.Panel2.Controls.Add(detayKutusu);
-
         var bildirimKutusu = new GroupControl { Text = "Bildirimler", Dock = DockStyle.Fill };
         bildirimKutusu.Controls.Add(_bildirimTablosu);
 
-        var anaBolum = new SplitContainerControl { Dock = DockStyle.Fill, Horizontal = false, FixedPanel = SplitFixedPanel.Panel2 };
-        anaBolum.Panel1.Controls.Add(ustBolum);
-        anaBolum.Panel2.Controls.Add(bildirimKutusu);
+        // Sağ sütun: üstte parsel detayı, altta bildirimler
+        var sagSutun = new SplitContainerControl { Dock = DockStyle.Fill, Horizontal = false, FixedPanel = SplitFixedPanel.Panel2 };
+        sagSutun.Panel1.Controls.Add(detayKutusu);
+        sagSutun.Panel2.Controls.Add(bildirimKutusu);
+
+        // Solda tarla tüm yüksekliği kullanır
+        var anaBolum = new SplitContainerControl { Dock = DockStyle.Fill, FixedPanel = SplitFixedPanel.Panel2, Padding = new Padding(6) };
+        anaBolum.Panel1.Controls.Add(sekmeler);
+        anaBolum.Panel2.Controls.Add(sagSutun);
 
         Controls.Add(anaBolum);
+        Controls.Add(kartlar);
         Load += (_, _) =>
         {
-            ustBolum.SplitterPosition = 430;
-            anaBolum.SplitterPosition = 190;
+            kartlar.Height = LogicalToDeviceUnits(100);
+            anaBolum.SplitterPosition = LogicalToDeviceUnits(600);
+            sagSutun.SplitterPosition = LogicalToDeviceUnits(205); // bildirim yüksekliği
         };
     }
 
     private void OlaylariBagla()
     {
         _zamanlayici.Tick += (_, _) => Olc();
-        _harita.ParselSecildi += (_, _) => DetayiGoster();
+        foreach (var gorunum in _gorunumler)
+            gorunum.ParselSecildi += (_, durum) => ParselSec(durum.Parsel.Id);
 
         _bildirimGorunumu.RowClick += (_, e) =>
         {
-            if (_bildirimGorunumu.GetRow(e.RowHandle) is BildirimSatiri satir)
-            {
-                _harita.SeciliParselId = satir.ParselId;
-                DetayiGoster();
-            }
+            if (_bildirimGorunumu.GetRow(e.RowHandle) is BildirimSatiri satir) ParselSec(satir.ParselId);
+        };
+        _bildirimGorunumu.CustomDrawCell += (_, e) =>
+        {
+            if (e.Column.FieldName != nameof(BildirimSatiri.Seviye)
+                || _bildirimGorunumu.GetRow(e.RowHandle) is not BildirimSatiri satir) return;
+            SeviyeCiz(e, Gosterim.SeviyeRengi(satir.SeviyeTuru), satir.Seviye);
         };
 
-        _bildirimGorunumu.RowCellStyle += (_, e) =>
+        _detayGorunumu.CustomDrawCell += (_, e) =>
         {
-            if (_bildirimGorunumu.GetRow(e.RowHandle) is BildirimSatiri { Kritik: true })
-                e.Appearance.ForeColor = Gosterim.Kotu;
-        };
-
-        _detayGorunumu.RowCellStyle += (_, e) =>
-        {
-            if (_detayGorunumu.GetRow(e.RowHandle) is not DetaySatiri { Seviye: { } seviye }) return;
-            e.Appearance.ForeColor = seviye == UyariSeviyesi.Kritik ? Gosterim.Kotu : Color.FromArgb(230, 120, 0);
-            e.Appearance.FontStyleDelta = FontStyle.Bold;
+            if (_detayGorunumu.GetRow(e.RowHandle) is not DetaySatiri satir) return;
+            if (e.Column.FieldName == nameof(DetaySatiri.Konum)) OlcekCiz(e, satir);
+            else if (e.Column.FieldName == nameof(DetaySatiri.Durum)) SeviyeCiz(e, Gosterim.SeviyeRengi(satir.Seviye), satir.Durum);
         };
 
         FormClosing += (_, _) => _zamanlayici.Stop();
     }
+
+    // ---------- Veri ve güncelleme ----------
 
     /// <summary>Sensörlerden yeni ölçüm alır ve ekranı günceller.</summary>
     private void Olc()
@@ -195,23 +252,28 @@ public class AnaForm : RibbonForm
     {
         _araliklar = _servis.Araliklar();
         _durumlar = _servis.Durumlar();
-        _harita.Guncelle(_durumlar);
+        foreach (var gorunum in _gorunumler) gorunum.Guncelle(_durumlar);
 
-        var bildirimler = _durumlar
+        _bildirimTablosu.DataSource = _durumlar
             .SelectMany(d => d.Uyarilar.Select(u => (Durum: d, Uyari: u)))
             .OrderByDescending(x => x.Uyari.Seviye).ThenBy(x => x.Durum.Parsel.Numara)
-            .Select(x => new BildirimSatiri(x.Durum.Parsel.Numara, Gosterim.Seviye(x.Uyari.Seviye), x.Uyari.Mesaj,
-                x.Durum.Parsel.Id, x.Uyari.Seviye == UyariSeviyesi.Kritik))
+            .Select(x => new BildirimSatiri(Gosterim.Seviye(x.Uyari.Seviye), x.Durum.Parsel.Numara, x.Uyari.Mesaj,
+                x.Durum.Parsel.Id, x.Uyari.Seviye))
             .ToList();
-        _bildirimTablosu.DataSource = bildirimler;
 
-        var kritikler = _durumlar.SelectMany(d => d.Uyarilar)
-            .Where(u => u.Seviye == UyariSeviyesi.Kritik).ToList();
+        var kritikler = _durumlar.SelectMany(d => d.Uyarilar).Where(u => u.Seviye == UyariSeviyesi.Kritik).ToList();
         if (balonGoster) YeniKritikleriBildir(kritikler);
         _bilinenKritikler = kritikler.Select(u => (u.ParselNumara, u.Tur)).ToHashSet();
 
         DetayiGoster();
-        DurumCubugunuYaz();
+        OzetiYaz();
+    }
+
+    private void ParselSec(int? parselId)
+    {
+        _seciliParselId = parselId;
+        foreach (var gorunum in _gorunumler) gorunum.SeciliParselId = parselId;
+        DetayiGoster();
     }
 
     private void YeniKritikleriBildir(List<Uyari> kritikler)
@@ -233,7 +295,7 @@ public class AnaForm : RibbonForm
 
     private void DetayiGoster()
     {
-        var durum = _durumlar.FirstOrDefault(d => d.Parsel.Id == _harita.SeciliParselId);
+        var durum = _durumlar.FirstOrDefault(d => d.Parsel.Id == _seciliParselId);
         if (durum == null)
         {
             _parselBasligi.Text = "Parsel seçilmedi";
@@ -243,10 +305,11 @@ public class AnaForm : RibbonForm
         }
 
         var olcum = durum.Olcum;
-        _parselBasligi.Text = $"Parsel {durum.Parsel.Numara}";
-        _parselOzeti.Text = $"Verim puanı: {durum.VerimPuani}/100\n" +
-                            $"Ağaç sayısı: {durum.Parsel.AgacSayisi}\n" +
-                            $"Son ölçüm: {olcum.Zaman:dd.MM.yyyy HH:mm:ss}";
+        _parselBasligi.Text = $"<size=+7><b>Parsel {durum.Parsel.Numara}</b></size>      " +
+                              $"<size=+11><b><color={Gosterim.Hex(Gosterim.PuanRengi(durum.VerimPuani))}>{durum.VerimPuani}</color></b></size>" +
+                              "<color=gray> / 100 verim puanı</color>";
+        _parselOzeti.Text = $"{durum.Parsel.AgacSayisi} zeytin ağacı   ·   Son ölçüm {olcum.Zaman:dd.MM.yyyy HH:mm:ss}\n" +
+                            (durum.Uyarilar.Count == 0 ? "Tüm değerler ideal aralıkta." : $"Sorunlu: {Gosterim.Eksikler(durum)}");
 
         _detayTablosu.DataSource = _araliklar.Select(a =>
         {
@@ -255,27 +318,39 @@ public class AnaForm : RibbonForm
             string durumYazisi = uyari == null ? "İdeal"
                 : $"{(deger < a.Min ? "Düşük" : "Yüksek")} ({Gosterim.Seviye(uyari.Seviye).ToLower()})";
             return new DetaySatiri(Gosterim.Baslik(a.Tur), $"{deger:0.##} {a.Birim}".Trim(),
-                $"{a.Min:0.##} - {a.Max:0.##} {a.Birim}".Trim(), durumYazisi, uyari?.Seviye);
+                $"{a.Min:0.##} - {a.Max:0.##} {a.Birim}".Trim(), (deger - a.Min) / a.Genislik, durumYazisi, uyari?.Seviye);
         }).ToList();
     }
 
-    private void DurumCubugunuYaz()
+    private void OzetiYaz()
     {
         if (_durumlar.Count == 0) return;
-        _durumYazisi.Caption =
-            $"Son ölçüm: {_durumlar.Max(d => d.Olcum.Zaman):HH:mm:ss}    " +
-            $"Hava: {Gosterim.Hava(_servis.Hava)}    " +
-            $"Ortalama verim: {_durumlar.Average(d => d.VerimPuani):0}/100    " +
-            $"Sorunlu parsel: {_durumlar.Count(d => d.Uyarilar.Count > 0)}";
+        int ortalama = (int)Math.Round(_durumlar.Average(d => d.VerimPuani));
+        int sorunlu = _durumlar.Count(d => d.Uyarilar.Count > 0);
+        int kritik = _durumlar.Sum(d => d.Uyarilar.Count(u => u.Seviye == UyariSeviyesi.Kritik));
+        var sonOlcum = _durumlar.Max(d => d.Olcum.Zaman);
+
+        _verimKarti.Ayarla($"{ortalama} / 100", $"En düşük parsel: {_durumlar.Min(d => d.VerimPuani)}", Gosterim.PuanRengi(ortalama));
+        _sorunKarti.Ayarla($"{sorunlu} / {_durumlar.Count}", "Uyarısı olan parsel sayısı",
+            sorunlu == 0 ? Gosterim.Iyi : sorunlu <= 6 ? Gosterim.Orta : Gosterim.Kotu);
+        _kritikKarti.Ayarla(kritik.ToString(), kritik == 0 ? "Acil müdahale gerekmiyor" : "Acil müdahale bekliyor",
+            kritik == 0 ? Gosterim.Iyi : Gosterim.Kotu);
+        _havaKarti.Ayarla(Gosterim.Hava(_servis.Hava), $"Son ölçüm {sonOlcum:HH:mm:ss}",
+            _servis.Hava switch { HavaDurumu.Yagmur => Color.FromArgb(30, 136, 229), HavaDurumu.Kuraklik => Color.FromArgb(239, 108, 0), _ => Gosterim.Notr });
+
+        _durumYazisi.Caption = $"Son ölçüm: {sonOlcum:HH:mm:ss}    Otomatik ölçüm: {(_otomatikOlcum.Checked ? "açık" : "kapalı")}";
     }
+
+    // ---------- Tablo görünümü ----------
 
     private void SutunlariAyarla()
     {
-        // Otomatik genişlikte oranlar korunur: dar sayı/seviye, geniş mesaj sütunu.
+        // Otomatik genişlikte oranlar korunur.
         if (_bildirimGorunumu.Columns.Count == 0) _bildirimGorunumu.PopulateColumns();
-        _bildirimGorunumu.Columns[nameof(BildirimSatiri.Parsel)].Width = 60;
-        _bildirimGorunumu.Columns[nameof(BildirimSatiri.Seviye)].Width = 80;
-        _bildirimGorunumu.Columns[nameof(BildirimSatiri.Mesaj)].Width = 700;
+        _bildirimGorunumu.Columns[nameof(BildirimSatiri.Seviye)].Width = 90;
+        _bildirimGorunumu.Columns[nameof(BildirimSatiri.Parsel)].Width = 75;
+        _bildirimGorunumu.Columns[nameof(BildirimSatiri.Mesaj)].Width = 800;
+        _bildirimGorunumu.Columns[nameof(BildirimSatiri.Parsel)].AppearanceCell.TextOptions.HAlignment = HorzAlignment.Center;
     }
 
     private static GridView TabloKur(GridControl tablo)
@@ -285,7 +360,38 @@ public class AnaForm : RibbonForm
         gorunum.OptionsBehavior.Editable = false;
         gorunum.OptionsView.ShowGroupPanel = false;
         gorunum.OptionsView.ShowIndicator = false;
+        gorunum.OptionsView.ShowVerticalLines = DefaultBoolean.False;
         gorunum.OptionsSelection.EnableAppearanceFocusedCell = false;
+        gorunum.RowHeight = 28;
         return gorunum;
+    }
+
+    /// <summary>Hücreye renkli nokta ve metin çizer.</summary>
+    private static void SeviyeCiz(RowCellCustomDrawEventArgs e, Color renk, string metin)
+    {
+        e.Appearance.DrawBackground(e.Cache, e.Bounds);
+        int cap = 10, y = e.Bounds.Y + (e.Bounds.Height - cap) / 2;
+        e.Cache.FillEllipse(e.Bounds.X + 8, y, cap, cap, renk);
+        var yaziAlani = Rectangle.FromLTRB(e.Bounds.X + 8 + cap + 8, e.Bounds.Y, e.Bounds.Right, e.Bounds.Bottom);
+        e.Appearance.DrawString(e.Cache, metin, yaziAlani);
+        e.Handled = true;
+    }
+
+    /// <summary>Değerin ideal aralığa göre konumunu yatay ölçekte gösterir (yeşil bant = ideal aralık).</summary>
+    private static void OlcekCiz(RowCellCustomDrawEventArgs e, DetaySatiri satir)
+    {
+        e.Appearance.DrawBackground(e.Cache, e.Bounds);
+        var cubuk = Rectangle.Inflate(e.Bounds, -10, -(e.Bounds.Height / 2 - 3));
+        if (cubuk.Width < 20) { e.Handled = true; return; }
+
+        // Ölçek -0.5 ile 1.5 arası: ideal aralık ortadaki yarı.
+        int X(double konum) => cubuk.X + (int)Math.Round((Math.Clamp(konum, -0.5, 1.5) + 0.5) / 2 * cubuk.Width);
+        e.Cache.FillRectangle(Color.FromArgb(226, 230, 234), cubuk);
+        e.Cache.FillRectangle(Color.FromArgb(150, Gosterim.Iyi), Rectangle.FromLTRB(X(0), cubuk.Y, X(1), cubuk.Bottom));
+
+        int cap = 12, x = X(satir.Konum) - cap / 2, y = cubuk.Y + cubuk.Height / 2 - cap / 2;
+        e.Cache.FillEllipse(x - 1, y - 1, cap + 2, cap + 2, Color.White);
+        e.Cache.FillEllipse(x, y, cap, cap, Gosterim.SeviyeRengi(satir.Seviye));
+        e.Handled = true;
     }
 }

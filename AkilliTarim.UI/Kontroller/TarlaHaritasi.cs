@@ -2,16 +2,19 @@ using System.ComponentModel;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using AkilliTarim.Core.Modeller;
+using DevExpress.Utils;
 using DevExpress.XtraEditors;
 
 namespace AkilliTarim.UI.Kontroller;
 
-/// <summary>Tarlayı parsel ızgarası olarak çizer; parsel rengi verim puanını gösterir.</summary>
-public class TarlaHaritasi : XtraUserControl
+/// <summary>Tarlanın kuşbakışı 2B haritası; parsel rengi verim puanını gösterir.</summary>
+public class TarlaHaritasi : XtraUserControl, ITarlaGorunumu
 {
-    private const float Kenarlik = 10;
-    private const float Bosluk = 3;
+    private const float Kenarlik = 14;
+    private const float Bosluk = 4;
+    private const float KucukHucre = 72;
 
+    private readonly ToolTipController _ipucu = new() { InitialDelay = 150, AutoPopDelay = 8000 };
     private List<ParselDurumu> _durumlar = [];
     private int? _seciliParselId;
     private int? _uzerindekiParselId;
@@ -50,44 +53,55 @@ public class TarlaHaritasi : XtraUserControl
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
-        using (var toprak = new SolidBrush(Color.FromArgb(109, 76, 65)))
-            g.FillRectangle(toprak, alan);
+        using (var yol = OzetKarti.YuvarlakYol(RectangleF.Inflate(alan, 6, 6), 14))
+        using (var toprak = new SolidBrush(Gosterim.Toprak))
+            g.FillPath(toprak, yol);
 
         float hucre = alan.Width / Boyut;
         // Piksel cinsinden yazı boyutu: ekran ölçeklemesinden bağımsız olarak hücreye sığar.
-        using var numaraYazisi = new Font(Font.FontFamily, Math.Max(9, hucre * 0.14f), FontStyle.Bold, GraphicsUnit.Pixel);
-        using var puanYazisi = new Font(Font.FontFamily, Math.Max(11, hucre * 0.28f), FontStyle.Bold, GraphicsUnit.Pixel);
-        using var eksikYazisi = new Font(Font.FontFamily, Math.Max(9, hucre * 0.13f), FontStyle.Regular, GraphicsUnit.Pixel);
+        using var numaraYazisi = new Font("Segoe UI", Math.Max(9, hucre * 0.13f), FontStyle.Bold, GraphicsUnit.Pixel);
+        using var puanYazisi = new Font("Segoe UI Semibold", Math.Max(11, hucre * 0.30f), FontStyle.Regular, GraphicsUnit.Pixel);
+        using var eksikYazisi = new Font("Segoe UI", Math.Max(9, hucre * 0.12f), FontStyle.Regular, GraphicsUnit.Pixel);
 
         foreach (var durum in _durumlar)
-            HucreCiz(g, durum, numaraYazisi, puanYazisi, eksikYazisi);
+            HucreCiz(g, durum, hucre, numaraYazisi, puanYazisi, eksikYazisi);
     }
 
-    private void HucreCiz(Graphics g, ParselDurumu durum, Font numaraYazisi, Font puanYazisi, Font eksikYazisi)
+    private void HucreCiz(Graphics g, ParselDurumu durum, float hucre, Font numaraYazisi, Font puanYazisi, Font eksikYazisi)
     {
         var kutu = Hucre(durum.Parsel);
         var renk = Gosterim.PuanRengi(durum.VerimPuani);
-        if (durum.Parsel.Id == _uzerindekiParselId) renk = ControlPaint.Light(renk, 0.3f);
-        var yaziRengi = renk.GetBrightness() > 0.6f || durum.VerimPuani is >= 50 and < 80 ? Color.Black : Color.White;
+        bool uzerinde = durum.Parsel.Id == _uzerindekiParselId;
+        bool secili = durum.Parsel.Id == _seciliParselId;
+        float yaricap = hucre * 0.1f;
 
-        using (var firca = new SolidBrush(renk)) g.FillRectangle(firca, kutu);
-        if (durum.Parsel.Id == _seciliParselId)
+        using (var yol = OzetKarti.YuvarlakYol(kutu, yaricap))
+        using (var dolgu = new LinearGradientBrush(kutu, ControlPaint.Light(renk, uzerinde ? 0.45f : 0.12f),
+                   ControlPaint.Dark(renk, 0.05f), LinearGradientMode.Vertical))
         {
-            using var kalem = new Pen(Color.FromArgb(25, 118, 210), 5);
-            g.DrawRectangle(kalem, kutu.X + 2.5f, kutu.Y + 2.5f, kutu.Width - 5, kutu.Height - 5);
+            g.FillPath(dolgu, yol);
+            if (secili)
+            {
+                using var kalem = new Pen(Color.White, Math.Max(3, hucre * 0.05f));
+                g.DrawPath(kalem, yol);
+            }
         }
 
+        var yaziRengi = Gosterim.YaziRengi(renk);
         using var yazi = new SolidBrush(yaziRengi);
-        g.DrawString($"#{durum.Parsel.Numara}", numaraYazisi, yazi, kutu.X + 4, kutu.Y + 3);
-
+        using var soluk = new SolidBrush(Color.FromArgb(200, yaziRengi));
         var orta = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         g.DrawString(durum.VerimPuani.ToString(), puanYazisi, yazi, kutu, orta);
+
+        // Hücre küçükse yalnızca puan yazılır; ayrıntı ipucunda görünür.
+        if (hucre < KucukHucre) return;
+        g.DrawString($"#{durum.Parsel.Numara}", numaraYazisi, soluk, kutu.X + hucre * 0.07f, kutu.Y + hucre * 0.05f);
 
         string eksikler = string.Join(" ", durum.Uyarilar.Select(u => Gosterim.Kisa(u.Tur)).Distinct());
         if (eksikler.Length > 0)
         {
             var alt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Far };
-            g.DrawString(eksikler, eksikYazisi, yazi, RectangleF.Inflate(kutu, -2, -3), alt);
+            g.DrawString(eksikler, eksikYazisi, soluk, RectangleF.Inflate(kutu, -2, -hucre * 0.06f), alt);
         }
     }
 
@@ -98,6 +112,8 @@ public class TarlaHaritasi : XtraUserControl
         if (durum?.Parsel.Id == _uzerindekiParselId) return;
         _uzerindekiParselId = durum?.Parsel.Id;
         Cursor = durum == null ? Cursors.Default : Cursors.Hand;
+        if (durum == null) _ipucu.HideHint();
+        else _ipucu.ShowHint(Gosterim.Ozet(durum), MousePosition);
         Invalidate();
     }
 
@@ -105,6 +121,7 @@ public class TarlaHaritasi : XtraUserControl
     {
         base.OnMouseLeave(e);
         _uzerindekiParselId = null;
+        _ipucu.HideHint();
         Invalidate();
     }
 
@@ -116,6 +133,12 @@ public class TarlaHaritasi : XtraUserControl
             SeciliParselId = durum.Parsel.Id;
             ParselSecildi?.Invoke(this, durum);
         }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _ipucu.Dispose();
+        base.Dispose(disposing);
     }
 
     private ParselDurumu? Bul(Point nokta) => _durumlar.FirstOrDefault(d => Hucre(d.Parsel).Contains(nokta));
