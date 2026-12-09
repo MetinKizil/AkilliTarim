@@ -25,6 +25,8 @@ public class TarlaServisi(ITarlaDeposu depo, ISensorKaynagi sensor)
             .ToList();
     }
 
+    public List<ParametreAraligi> Araliklar() => depo.Araliklar();
+
     public Mudahale? Oner(int parselId, OlcumTuru tur) => Analizci().Oner(SonOlcum(parselId), tur);
 
     public void Uygula(Mudahale mudahale)

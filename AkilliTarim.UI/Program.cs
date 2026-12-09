@@ -10,6 +10,7 @@ static class Program
     static void Main()
     {
         ApplicationConfiguration.Initialize();
+        DevExpress.LookAndFeel.UserLookAndFeel.Default.SetSkinStyle(DevExpress.LookAndFeel.SkinStyle.WXI);
         try
         {
             string klasor = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AkilliTarim");
@@ -18,7 +19,7 @@ static class Program
             VeritabaniKurucu.Hazirla(secenekler, Random.Shared);
 
             var servis = new TarlaServisi(new EfTarlaDeposu(secenekler), new SimuleSensor(Random.Shared));
-            Application.Run(new Form1(servis));
+            Application.Run(new AnaForm(servis));
         }
         catch (Exception hata)
         {

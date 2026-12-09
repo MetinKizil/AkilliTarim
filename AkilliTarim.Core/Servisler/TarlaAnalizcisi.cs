@@ -26,18 +26,27 @@ public class TarlaAnalizcisi
         return sonuc.OrderByDescending(u => u.Seviye).ThenBy(u => u.Tur).ToList();
     }
 
-    /// <summary>0-100. Nem en ağırlıklı parametredir.</summary>
+    /// <summary>
+    /// 0-100. Minimum yasasına göre verimi en çok eksik olan değer sınırlar; bu yüzden puanın
+    /// %60'ı en kötü parametreden, %40'ı tüm parametrelerin ağırlıklı ortalamasından gelir (nem 3 kat ağırlıklı).
+    /// </summary>
     public int VerimPuani(SensorOlcum olcum)
     {
-        double toplamCeza = 0, toplamAgirlik = 0;
+        double enKotu = 0, toplamCeza = 0, toplamAgirlik = 0;
         foreach (var (tur, aralik) in _araliklar)
         {
+            double ceza = Ceza(aralik.SapmaOrani(olcum.DegerAl(tur)));
             double agirlik = tur == OlcumTuru.Nem ? 3 : 1;
-            toplamCeza += agirlik * Math.Min(1, aralik.SapmaOrani(olcum.DegerAl(tur)));
+            enKotu = Math.Max(enKotu, ceza);
+            toplamCeza += agirlik * ceza;
             toplamAgirlik += agirlik;
         }
-        return toplamAgirlik == 0 ? 100 : (int)Math.Round(100 * (1 - toplamCeza / toplamAgirlik));
+        if (toplamAgirlik == 0) return 100;
+        return (int)Math.Round(100 - 60 * enKotu - 40 * toplamCeza / toplamAgirlik);
     }
+
+    /// <summary>Aralık dışına çıkmak en az 0.2 ceza; kritik sınırda 0.7, daha ötesinde 1.</summary>
+    private static double Ceza(double sapma) => sapma == 0 ? 0 : Math.Min(1, 0.2 + 2 * sapma);
 
     /// <summary>Değeri ideal aralığın ortasına getirecek müdahaleyi önerir; gerek yoksa null.</summary>
     public Mudahale? Oner(SensorOlcum olcum, OlcumTuru tur)
