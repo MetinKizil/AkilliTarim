@@ -40,6 +40,15 @@ public static class Simgeler
     public static SvgImage Sil => Olustur(
         """<path d="M11 4h10v3h6v3H5V7h6z" fill="#E53935"/><path d="M7 11h18l-1.5 17h-15z" fill="#E57373"/>""");
 
+    public static SvgImage Yildiz => Olustur(
+        """<path d="M13 3l2.5 7.5L23 13l-7.5 2.5L13 23l-2.5-7.5L3 13l7.5-2.5z" fill="#8E24AA"/><path d="M24 18l1.2 3.8L29 23l-3.8 1.2L24 28l-1.2-3.8L19 23l3.8-1.2z" fill="#F9A825"/>""");
+
+    public static SvgImage Excel => Olustur(
+        """<path d="M5 4h16l6 6v18H5z" fill="#2E7D32"/><path d="M10 13l3 4.5-3 4.5h2.6l1.7-2.8 1.7 2.8h2.6l-3-4.5 3-4.5H16.6l-1.7 2.8-1.7-2.8z" fill="#FFFFFF"/>""");
+
+    public static SvgImage Pdf => Olustur(
+        """<path d="M5 4h16l6 6v18H5z" fill="#C62828"/><path d="M9 15h14v2H9zM9 19h14v2H9zM9 23h9v2H9z" fill="#FFFFFF"/>""");
+
     private static SvgImage Olustur(string icerik)
     {
         string svg = $"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">{icerik}</svg>""";

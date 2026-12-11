@@ -2,6 +2,7 @@ using AkilliTarim.Core.Modeller;
 using AkilliTarim.Core.Servisler;
 using AkilliTarim.UI.Formlar;
 using AkilliTarim.UI.Kontroller;
+using AkilliTarim.UI.Raporlama;
 using DevExpress.Utils;
 using DevExpress.Utils.Layout;
 using DevExpress.XtraBars;
@@ -47,6 +48,7 @@ public class AnaForm : RibbonForm
     private readonly GridView _gecmisGorunumu;
     private readonly GridView _gozlemGorunumu;
     private readonly PanelControl _islemDugmeleri = new();
+    private readonly ParselGrafigi _grafik = new() { Dock = DockStyle.Fill };
     private readonly AlertControl _balon = new();
     private readonly System.Windows.Forms.Timer _zamanlayici = new() { Interval = OlcumAraligiMs };
 
@@ -153,12 +155,28 @@ public class AnaForm : RibbonForm
         topluGrubu.ItemLinks.Add(topluSulama);
         topluGrubu.ItemLinks.Add(topluTakviye);
 
+        var analiz = new BarButtonItem { Caption = "Tarlayı analiz et", RibbonStyle = RibbonItemStyles.SmallWithText };
+        analiz.ImageOptions.SvgImage = Simgeler.Yildiz;
+        analiz.ItemClick += (_, _) => AnalizAc();
+        var yapayZekaGrubu = new RibbonPageGroup("Yapay zekâ") { AllowTextClipping = false };
+        yapayZekaGrubu.ItemLinks.Add(analiz);
+
+        var pdf = new BarButtonItem { Caption = "PDF raporu", RibbonStyle = RibbonItemStyles.SmallWithText };
+        pdf.ImageOptions.SvgImage = Simgeler.Pdf;
+        pdf.ItemClick += (_, _) => RaporKaydet(pdfMi: true);
+        var excel = new BarButtonItem { Caption = "Excel raporu", RibbonStyle = RibbonItemStyles.SmallWithText };
+        excel.ImageOptions.SvgImage = Simgeler.Excel;
+        excel.ItemClick += (_, _) => RaporKaydet(pdfMi: false);
+        var raporGrubu = new RibbonPageGroup("Rapor") { AllowTextClipping = false };
+        raporGrubu.ItemLinks.Add(pdf);
+        raporGrubu.ItemLinks.Add(excel);
+
         var ayarGrubu = new RibbonPageGroup("Ayarlar") { AllowTextClipping = false };
         ayarGrubu.ItemLinks.Add(araliklar);
 
-        _serit.Items.AddRange([simdiOlc, _otomatikOlcum, sifirla, topluSulama, topluTakviye, araliklar, _durumYazisi]);
+        _serit.Items.AddRange([simdiOlc, _otomatikOlcum, sifirla, topluSulama, topluTakviye, analiz, pdf, excel, araliklar, _durumYazisi]);
         var sayfa = new RibbonPage("Tarla");
-        sayfa.Groups.AddRange([sensorGrubu, topluGrubu, havaGrubu, gorunumGrubu, ayarGrubu]);
+        sayfa.Groups.AddRange([sensorGrubu, topluGrubu, yapayZekaGrubu, raporGrubu, havaGrubu, gorunumGrubu, ayarGrubu]);
         _serit.Pages.Add(sayfa);
         _durumCubugu.ItemLinks.Add(_durumYazisi);
 
@@ -217,6 +235,7 @@ public class AnaForm : RibbonForm
         var detaySekmeleri = new XtraTabControl { Dock = DockStyle.Fill };
         detaySekmeleri.TabPages.AddRange([
             Sekme("Ölçümler", _detayTablosu, null),
+            Sekme("Grafik", _grafik, null),
             Sekme("İşlem geçmişi", _gecmisTablosu, alt => DugmeEkle(alt, "Seçili kaydı sil", Simgeler.Sil, 150, GecmisKaydiniSil)),
             Sekme("Saha gözlemleri", _gozlemTablosu, alt =>
             {
@@ -410,6 +429,66 @@ public class AnaForm : RibbonForm
         _durumYazisi.Caption = $"Son ölçüm: {sonOlcum:HH:mm:ss}    Otomatik ölçüm: {(_otomatikOlcum.Checked ? "açık" : "kapalı")}";
     }
 
+    // ---------- Yapay zekâ ve rapor ----------
+
+    private const int AnalizGecerlilikDakika = 15;
+    private (Core.YapayZeka.AnalizSonucu Sonuc, DateTime Zaman)? _sonAnaliz;
+
+    /// <summary>Analiz penceresini açar; başarılı sonuç PDF raporunda kullanılmak üzere saklanır.</summary>
+    private Core.YapayZeka.AnalizSonucu? AnalizAc()
+    {
+        using var pencere = new AnalizFormu(_servis);
+        pencere.ShowDialog(this);
+        if (pencere.Sonuc is { } sonuc) _sonAnaliz = (sonuc, DateTime.Now);
+        return pencere.Sonuc;
+    }
+
+    /// <summary>PDF'e eklenecek analiz: yakın zamanda yapıldıysa onu kullanır, değilse kullanıcıya sorup yenisini yapar.</summary>
+    private Core.YapayZeka.AnalizSonucu? RaporIcinAnaliz()
+    {
+        if (_sonAnaliz is { } son && DateTime.Now - son.Zaman < TimeSpan.FromMinutes(AnalizGecerlilikDakika))
+            return son.Sonuc;
+
+        var cevap = XtraMessageBox.Show(this,
+            "Rapora yapay zekâ değerlendirmesi de eklensin mi?\nEvet derseniz önce tarla analiz edilir, sonuç raporun sonuna eklenir.",
+            "PDF raporu", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+        if (cevap == DialogResult.Cancel) throw new OperationCanceledException();
+        return cevap == DialogResult.Yes ? AnalizAc() : null;
+    }
+
+    private void RaporKaydet(bool pdfMi)
+    {
+        Core.YapayZeka.AnalizSonucu? analiz = null;
+        if (pdfMi)
+        {
+            try { analiz = RaporIcinAnaliz(); }
+            catch (OperationCanceledException) { return; }
+        }
+
+        using var kaydet = new XtraSaveFileDialog
+        {
+            Filter = pdfMi ? "PDF dosyası (*.pdf)|*.pdf" : "Excel dosyası (*.xlsx)|*.xlsx",
+            FileName = $"Tarla raporu {DateTime.Now:yyyy-MM-dd HH-mm}",
+            Title = pdfMi ? "PDF raporunu kaydet" : "Excel raporunu kaydet"
+        };
+        if (kaydet.ShowDialog(this) != DialogResult.OK) return;
+
+        try
+        {
+            if (pdfMi) TarlaRaporu.PdfOlustur(kaydet.FileName, _durumlar, Gosterim.Hava(_servis.Hava), analiz);
+            else TarlaRaporu.ExcelOlustur(kaydet.FileName, _durumlar);
+        }
+        catch (Exception hata)
+        {
+            XtraMessageBox.Show(this, $"Rapor oluşturulamadı: {hata.Message}", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+
+        if (XtraMessageBox.Show(this, $"Rapor kaydedildi:\n{kaydet.FileName}\n\nŞimdi açılsın mı?", "Rapor",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(kaydet.FileName) { UseShellExecute = true });
+    }
+
     // ---------- Toplu sulama / takviye ----------
 
     private PanelControl TopluCubukKur()
@@ -558,6 +637,7 @@ public class AnaForm : RibbonForm
 
     private void ListeleriGoster(int parselId)
     {
+        _grafik.Goster(_servis, parselId, _araliklar);
         _gecmisTablosu.DataSource = _servis.Mudahaleler(parselId)
             .Select(m => new GecmisSatiri(m.Zaman, m.Aciklama, $"{m.Miktar:0.#} {m.Birim}", m.Id)).ToList();
         _gozlemTablosu.DataSource = _servis.Gozlemler(parselId)
@@ -645,7 +725,7 @@ public class AnaForm : RibbonForm
         }
     }
 
-    private XtraTabPage Sekme(string baslik, GridControl tablo, Action<PanelControl>? altDugmeler)
+    private XtraTabPage Sekme(string baslik, Control tablo, Action<PanelControl>? altDugmeler)
     {
         var sayfa = new XtraTabPage { Text = baslik };
         sayfa.Controls.Add(tablo);

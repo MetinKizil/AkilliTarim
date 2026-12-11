@@ -69,6 +69,13 @@ public class TarlaServisi(ITarlaDeposu depo, ISensorKaynagi sensor)
         return mudahaleler.Count;
     }
 
+    /// <summary>Parselin son ölçümleri, eskiden yeniye (grafik için).</summary>
+    public List<SensorOlcum> OlcumGecmisi(int parselId, int adet) => depo.OlcumGecmisi(parselId, adet);
+
+    /// <summary>Tarlanın güncel durumunu ve saha gözlemlerini danışmana (Gemini veya kural tabanlı) gönderir.</summary>
+    public Task<YapayZeka.AnalizSonucu> AnalizEtAsync(YapayZeka.ITarlaDanismani danisman, CancellationToken iptal = default) =>
+        danisman.AnalizEtAsync(Durumlar(), depo.Gozlemler(), iptal);
+
     public List<Mudahale> Mudahaleler(int parselId) => depo.Mudahaleler(parselId);
     public void MudahaleSil(int mudahaleId) => depo.MudahaleSil(mudahaleId);
 

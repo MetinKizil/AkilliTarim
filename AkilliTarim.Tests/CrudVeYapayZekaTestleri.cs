@@ -89,3 +89,33 @@ public class CrudVeYapayZekaTestleri : IDisposable
             Task.FromResult(new HttpResponseMessage(kod) { Content = new StringContent(yanit) });
     }
 }
+
+public class MetinBicimlendiriciTestleri
+{
+    [Fact]
+    public void Markdown_basliklari_maddeleri_ve_kalini_html_yapar()
+    {
+        string html = AkilliTarim.Core.YapayZeka.MetinBicimlendirici.Html("## Genel durum\n- **Parsel 4** sulanmalı\n- Azot düşük\nSon satır");
+
+        Assert.Contains("Genel durum</p>", html);
+        Assert.Contains("<ul><li><b>Parsel 4</b> sulanmalı</li><li>Azot düşük</li></ul>", html);
+        Assert.Contains("<p>Son satır</p>", html);
+    }
+
+    [Fact]
+    public void Tamami_kalin_madde_baslik_olur()
+    {
+        string html = AkilliTarim.Core.YapayZeka.MetinBicimlendirici.Html("* **Genel Durum:**\n* **1. Öncelik (Parsel 26):** pH yüksek");
+
+        Assert.Contains("'>Genel Durum</p>", html);
+        Assert.Contains("<li><b>1. Öncelik (Parsel 26):</b> pH yüksek</li>", html);
+    }
+
+    [Fact]
+    public void Yanittaki_html_etiketleri_kacislanir()
+    {
+        string html = AkilliTarim.Core.YapayZeka.MetinBicimlendirici.Html("<script>alert(1)</script>");
+        Assert.DoesNotContain("<script>", html);
+        Assert.Contains("&lt;script&gt;", html);
+    }
+}
