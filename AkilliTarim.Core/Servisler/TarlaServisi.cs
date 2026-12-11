@@ -69,6 +69,39 @@ public class TarlaServisi(ITarlaDeposu depo, ISensorKaynagi sensor)
         return mudahaleler.Count;
     }
 
+    /// <summary>
+    /// Bugün yapılması gerekenler: önce kritik olanlar, sonra uzaktan uygulanabilen sulama/takviyeler,
+    /// en sonda sahada bakılması gereken sorunlar (pH, fazla mineral).
+    /// </summary>
+    public List<Yapilacak> Yapilacaklar()
+    {
+        var durumlar = Durumlar();
+        var numaralar = durumlar.ToDictionary(d => d.Parsel.Id, d => d.Parsel.Numara);
+        var araliklar = depo.Araliklar().ToDictionary(a => a.Tur);
+        var uyarilar = durumlar.SelectMany(d => d.Uyarilar.Select(u => (Durum: d, Uyari: u))).ToList();
+        var liste = new List<Yapilacak>();
+
+        foreach (var tur in Enum.GetValues<OlcumTuru>().Where(t => t != OlcumTuru.PH))
+        {
+            var oneriler = TopluOneriler(tur).Where(m => numaralar.ContainsKey(m.ParselId)).ToList();
+            if (oneriler.Count == 0) continue;
+            var parseller = oneriler.Select(m => numaralar[m.ParselId]).OrderBy(n => n).ToList();
+            var seviye = uyarilar.Where(x => x.Uyari.Tur == tur && parseller.Contains(x.Durum.Parsel.Numara))
+                .Select(x => x.Uyari.Seviye).DefaultIfEmpty(UyariSeviyesi.Dikkat).Max();
+            liste.Add(new Yapilacak(tur, seviye, parseller, oneriler, Yuksek: false));
+        }
+
+        // Önerisi olmayan uyarılar: uzaktan düzeltilemez, türüne ve yönüne göre gruplanır.
+        var kapsanan = liste.SelectMany(y => y.Parseller.Select(n => (n, y.Tur))).ToHashSet();
+        liste.AddRange(uyarilar
+            .Where(x => !kapsanan.Contains((x.Durum.Parsel.Numara, x.Uyari.Tur)))
+            .GroupBy(x => (x.Uyari.Tur, Yuksek: araliklar.TryGetValue(x.Uyari.Tur, out var a) && x.Durum.Olcum.DegerAl(x.Uyari.Tur) > a.Max))
+            .Select(g => new Yapilacak(g.Key.Tur, g.Max(x => x.Uyari.Seviye),
+                g.Select(x => x.Durum.Parsel.Numara).Distinct().OrderBy(n => n).ToList(), [], g.Key.Yuksek)));
+
+        return liste.OrderByDescending(y => y.Seviye).ThenByDescending(y => y.Uygulanabilir).ThenBy(y => y.Tur).ToList();
+    }
+
     /// <summary>Parselin son ölçümleri, eskiden yeniye (grafik için).</summary>
     public List<SensorOlcum> OlcumGecmisi(int parselId, int adet) => depo.OlcumGecmisi(parselId, adet);
 

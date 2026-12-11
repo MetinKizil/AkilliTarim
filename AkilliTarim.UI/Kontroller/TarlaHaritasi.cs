@@ -60,7 +60,7 @@ public class TarlaHaritasi : XtraUserControl, ITarlaGorunumu
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
-        using (var yol = OzetKarti.YuvarlakYol(RectangleF.Inflate(alan, 6, 6), 14))
+        using (var yol = Kart.YuvarlakYol(RectangleF.Inflate(alan, 6, 6), 14))
         using (var toprak = new SolidBrush(Gosterim.Toprak))
             g.FillPath(toprak, yol);
 
@@ -82,7 +82,7 @@ public class TarlaHaritasi : XtraUserControl, ITarlaGorunumu
         bool secili = durum.Parsel.Id == _seciliParselId;
         float yaricap = hucre * 0.1f;
 
-        using (var yol = OzetKarti.YuvarlakYol(kutu, yaricap))
+        using (var yol = Kart.YuvarlakYol(kutu, yaricap))
         using (var dolgu = new LinearGradientBrush(kutu, ControlPaint.Light(renk, uzerinde ? 0.45f : 0.12f),
                    ControlPaint.Dark(renk, 0.05f), LinearGradientMode.Vertical))
         {
@@ -125,7 +125,7 @@ public class TarlaHaritasi : XtraUserControl, ITarlaGorunumu
     /// <summary>Mavi çerçeve ve altta miktar etiketi.</summary>
     private static void IsaretCiz(Graphics g, RectangleF kutu, float hucre, float yaricap, string etiket, Font yaziTipi)
     {
-        using (var yol = OzetKarti.YuvarlakYol(RectangleF.Inflate(kutu, -1, -1), yaricap))
+        using (var yol = Kart.YuvarlakYol(RectangleF.Inflate(kutu, -1, -1), yaricap))
         using (var kalem = new Pen(Gosterim.Su, Math.Max(3, hucre * 0.055f)))
             g.DrawPath(kalem, yol);
 
@@ -133,7 +133,7 @@ public class TarlaHaritasi : XtraUserControl, ITarlaGorunumu
         var boyut = g.MeasureString(etiket, kalin);
         var hap = new RectangleF(kutu.X + (kutu.Width - boyut.Width - 12) / 2, kutu.Bottom - boyut.Height - hucre * 0.07f,
             boyut.Width + 12, boyut.Height + 2);
-        using (var yol = OzetKarti.YuvarlakYol(hap, hap.Height / 2))
+        using (var yol = Kart.YuvarlakYol(hap, hap.Height / 2))
         using (var zemin = new SolidBrush(Gosterim.Su))
             g.FillPath(zemin, yol);
         var orta = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };

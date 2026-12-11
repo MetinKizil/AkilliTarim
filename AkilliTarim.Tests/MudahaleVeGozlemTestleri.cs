@@ -90,4 +90,25 @@ public class MudahaleVeGozlemTestleri : IDisposable
     [Fact]
     public void Toplu_uygulama_bos_listeyi_reddeder() =>
         Assert.Throws<ArgumentException>(() => _servis.TopluUygula([]));
+
+    [Fact]
+    public void Yapilacaklar_her_uyariyi_bir_kez_ve_kritik_once_listeler()
+    {
+        _servis.Hava = HavaDurumu.Kuraklik;
+        for (int i = 0; i < 30; i++) _servis.Ilerlet();
+
+        var isler = _servis.Yapilacaklar();
+        var sulama = Assert.Single(isler, y => y.Tur == OlcumTuru.Nem && y.Uygulanabilir);
+        Assert.Equal(_servis.TopluOneriler(OlcumTuru.Nem).Count, sulama.Parseller.Count);
+        Assert.All(isler.Where(y => y.Tur == OlcumTuru.PH), y => Assert.False(y.Uygulanabilir));
+
+        // Her (parsel, tür) uyarısı listede tam olarak bir işte görünür.
+        var listedekiler = isler.SelectMany(y => y.Parseller.Select(n => (n, y.Tur))).ToList();
+        var uyarilar = _servis.Durumlar().SelectMany(d => d.Uyarilar).Select(u => (u.ParselNumara, u.Tur)).ToList();
+        Assert.Equal(listedekiler.Count, listedekiler.Distinct().Count());
+        Assert.Equal(uyarilar.OrderBy(x => x).ToList(), listedekiler.OrderBy(x => x).ToList());
+
+        var seviyeler = isler.Select(y => y.Seviye).ToList();
+        Assert.Equal(seviyeler.OrderByDescending(s => s).ToList(), seviyeler);
+    }
 }

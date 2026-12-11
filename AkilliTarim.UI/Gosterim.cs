@@ -74,6 +74,11 @@ public static class Gosterim
         _ => "Normal"
     };
 
+    /// <summary>Müdahalenin adı: nem için "Sulama", mineraller için "Azot (N) takviyesi".</summary>
+    public static string IslemAdi(OlcumTuru tur) => tur == OlcumTuru.Nem ? "Sulama" : $"{Baslik(tur)} takviyesi";
+
+    public static string Birim(string birim) => birim == "litre" ? "L" : birim == "gram" ? "g" : birim;
+
     public static string Seviye(UyariSeviyesi seviye) => seviye == UyariSeviyesi.Kritik ? "Kritik" : "Dikkat";
 
     public static string Eksikler(ParselDurumu durum) =>
