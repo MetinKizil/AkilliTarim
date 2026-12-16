@@ -28,6 +28,22 @@ public class TarlaTestleri : IDisposable
     [Fact]
     public void Tarla_36_parselle_kurulur() => Assert.Equal(36, _servis.Durumlar().Count);
 
+    [Theory]
+    [InlineData(OlcumTuru.PH, 8.3, true)]
+    [InlineData(OlcumTuru.PH, 5.5, false)]
+    [InlineData(OlcumTuru.Azot, 50, true)]
+    [InlineData(OlcumTuru.Azot, 10, false)]
+    public void Uyari_degerin_yuksek_mi_dusuk_mu_oldugunu_tasir(OlcumTuru tur, double deger, bool yuksek)
+    {
+        var durum = _servis.Durumlar()[0];
+        var aralik = tur == OlcumTuru.PH ? new ParametreAraligi(tur, 6.5, 8, "") : new ParametreAraligi(tur, 20, 40, "ppm");
+        var olcum = new SensorOlcum { PH = deger, Azot = deger };
+
+        var uyari = Assert.Single(new TarlaAnalizcisi([aralik]).Uyarilar(durum.Parsel, olcum));
+
+        Assert.Equal(yuksek, uyari.Yuksek);
+    }
+
     [Fact]
     public void Kuraklikta_nem_duser_yagmurda_artar()
     {

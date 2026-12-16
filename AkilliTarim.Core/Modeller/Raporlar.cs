@@ -1,6 +1,7 @@
 namespace AkilliTarim.Core.Modeller;
 
-public record Uyari(int ParselNumara, OlcumTuru Tur, UyariSeviyesi Seviye, string Mesaj);
+/// <summary>Yuksek: değer ideal aralığın üstünde; değilse altında.</summary>
+public record Uyari(int ParselNumara, OlcumTuru Tur, UyariSeviyesi Seviye, string Mesaj, bool Yuksek);
 
 public record ParselDurumu(Parsel Parsel, SensorOlcum Olcum, int VerimPuani, IReadOnlyList<Uyari> Uyarilar);
 

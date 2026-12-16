@@ -31,7 +31,7 @@ public static class TarlaRaporu
 
     /// <summary>Tabloya sığan kısa uyarı: "Nem düşük (kritik)".</summary>
     private static string Kisa(Uyari uyari) =>
-        $"{Gosterim.Baslik(uyari.Tur)} {(uyari.Mesaj.Contains("fazla") ? "yüksek" : "düşük")}" +
+        $"{Gosterim.Baslik(uyari.Tur)} {(uyari.Yuksek ? "yüksek" : "düşük")}" +
         (uyari.Seviye == UyariSeviyesi.Kritik ? " (kritik)" : "");
 
     /// <summary>

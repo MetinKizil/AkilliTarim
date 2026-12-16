@@ -21,7 +21,8 @@ public class TarlaAnalizcisi
             if (sapma == 0) continue;
 
             var seviye = sapma >= KritikSapma ? UyariSeviyesi.Kritik : UyariSeviyesi.Dikkat;
-            sonuc.Add(new Uyari(parsel.Numara, tur, seviye, Mesaj(parsel.Numara, tur, deger < aralik.Min)));
+            bool dusuk = deger < aralik.Min;
+            sonuc.Add(new Uyari(parsel.Numara, tur, seviye, Mesaj(parsel.Numara, tur, dusuk), Yuksek: !dusuk));
         }
         return sonuc.OrderByDescending(u => u.Seviye).ThenBy(u => u.Tur).ToList();
     }
