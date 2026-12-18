@@ -483,3 +483,6 @@ $RECYCLE.BIN/
 
 # Yerel araç ayarları
 .claude/
+
+# Kurulum için yayımlanan uygulama (kurulum/AkilliZeytinTarlasi.iss)
+yayin/
