@@ -65,7 +65,6 @@ public static class TarlaRaporu
     {
         float genislik = g.ClientPageSize.Width;
         float y = 24;
-        using var olcum = Graphics.FromHwnd(IntPtr.Zero);
         using var baslikYazisi = new Font("Segoe UI", 13, FontStyle.Bold);
         using var altBaslikYazisi = new Font("Segoe UI", 11, FontStyle.Bold);
         using var metinYazisi = new Font("Segoe UI", 10);
@@ -76,9 +75,9 @@ public static class TarlaRaporu
         {
             y += ustBosluk;
             float en = genislik - girinti;
-            // Yüksekliği ekran ölçeğinde (96 dpi) ölç; uzun metin satırlara bölünür.
-            float boy = olcum.MeasureString(metin, yazi, (int)en).Height * 96f / olcum.DpiY + 4;
             g.Font = yazi;
+            // Yüksekliği raporun kendi birimleriyle ölç; ekran ölçeğinden (%125, %150) etkilenmez.
+            float boy = g.MeasureString(metin, (int)en).Height + 4;
             g.BackColor = Color.White; // alt bilgi alanının varsayılan gri zemini yerine
             g.StringFormat = BrickStringFormat.Create(DevExpress.XtraPrinting.TextAlignment.TopLeft, true);
             g.DrawString(metin, renk, new RectangleF(girinti, y, en, boy), BorderSide.None);

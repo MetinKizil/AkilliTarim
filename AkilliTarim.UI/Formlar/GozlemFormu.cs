@@ -27,7 +27,12 @@ public class GozlemFormu : DuzenlemeFormu
 
         Satir("Tarih", _tarih);
         Satir("Açıklama", _aciklama, 120);
-        Satir("", new LabelControl { Text = $"Örnek: yapraklarda sararma, budama yapıldı, zararlı görüldü. En fazla {Gozlem.EnUzun} karakter." });
+        // Dikey otomatik boyut: uzun ipucu kesilmek yerine alt satıra geçer.
+        Satir("", new LabelControl
+        {
+            AutoSizeMode = LabelAutoSizeMode.Vertical,
+            Text = $"Örnek: yapraklarda sararma, budama yapıldı, zararlı görüldü. En fazla {Gozlem.EnUzun} karakter."
+        });
     }
 
     protected override bool KaydetmeyiDene()
