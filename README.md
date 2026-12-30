@@ -157,6 +157,10 @@ dotnet test AkilliTarim.Tests
 
 Testler uyarı ve puan kurallarını, müdahale hesaplarını, veritabanı işlemlerini ve yapay zekâ yedekleme davranışını denetler.
 
+## Sunum
+
+Proje sunumu [docs/sunum](docs/sunum) klasöründedir (PowerPoint ve PDF; konuşma notları slaytlarda).
+
 ## Notlar
 
 - Sensör verileri simüledir; ideal aralıklar gösterim amaçlı yaklaşık değerlerdir, gerçek tarım tavsiyesi değildir.
