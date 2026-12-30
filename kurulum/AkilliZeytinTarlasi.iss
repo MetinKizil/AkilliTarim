@@ -28,6 +28,7 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName={#UygulamaAdi}
 UninstallDisplayIcon={app}\AkilliTarim.UI.exe
+SetupIconFile=..\AkilliTarim.UI\uygulama.ico
 
 [Languages]
 Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"

@@ -16,6 +16,12 @@
     <UseWindowsForms>true</UseWindowsForms>
     <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Masaüstü kısayolu ve görev çubuğu simgesi -->
+    <ApplicationIcon>uygulama.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="uygulama.ico" LogicalName="uygulama.ico" />
+  </ItemGroup>
 
 </Project>

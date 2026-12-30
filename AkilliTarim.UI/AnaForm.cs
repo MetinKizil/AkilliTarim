@@ -38,7 +38,9 @@ public class AnaForm : XtraForm
         MinimumSize = new Size(Tasarim.P(1100), Tasarim.P(680));
         StartPosition = FormStartPosition.CenterScreen;
         WindowState = FormWindowState.Maximized;
-        IconOptions.SvgImage = Simgeler.Filiz;
+        // Pencere ve görev çubuğu, exe ile aynı simgeyi kullanır.
+        using (var simge = typeof(AnaForm).Assembly.GetManifestResourceStream("uygulama.ico"))
+            if (simge != null) IconOptions.Icon = new Icon(simge);
 
         SayfaEkle(SayfaAdi.Bugun, "Bugün", Simgeler.MenuBugun, new BugunSayfasi(_oturum));
         SayfaEkle(SayfaAdi.Tarla, "Tarla (2B / 3B)", Simgeler.MenuTarla, new TarlaSayfasi(_oturum));
