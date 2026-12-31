@@ -157,8 +157,9 @@ dotnet test AkilliTarim.Tests
 
 Testler uyarı ve puan kurallarını, müdahale hesaplarını, veritabanı işlemlerini ve yapay zekâ yedekleme davranışını denetler.
 
-## Sunum
+## Rapor ve sunum
 
+Proje raporu [docs/rapor](docs/rapor) klasöründedir (Word ve PDF).
 Proje sunumu [docs/sunum](docs/sunum) klasöründedir (PowerPoint ve PDF; konuşma notları slaytlarda).
 
 ## Notlar
